@@ -44,3 +44,6 @@ htmlcov/
 *.bin
 *.safetensors
 models_cache/
+
+# Runtime state
+backend/runtime_settings.json
