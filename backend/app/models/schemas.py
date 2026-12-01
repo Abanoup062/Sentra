@@ -16,6 +16,8 @@ class SecurityCheckResult(BaseModel):
     attack_type: Optional[str] = None
     action: str  # ALLOW, BLOCK, SANITIZE
     latency_ms: float
+    layer: Optional[str] = None  # which detection layer decided
+    sanitized_prompt: Optional[str] = None  # set when action == SANITIZE
 
 class PIIResult(BaseModel):
     detected: bool = False
