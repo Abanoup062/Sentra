@@ -14,12 +14,12 @@ import { AppShell } from "@/components/layout/AppShell";
 import { KPICard } from "@/components/ui/KPICard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { SecurityEvent } from "@/lib/mockData";
-import { fetchSecurityIncidents, fetchAnalytics, AnalyticsSummary } from "@/lib/api";
+import { fetchSecurityIncidents, fetchAnalytics, AnalyticsSummary, fetchGuardrailSettings, updateGuardrailSettings, GuardrailSettings } from "@/lib/api";
 import { AdminGuard } from "@/components/ui/AdminGuard";
 import { useAuth } from "@/lib/authContext";
 
 export default function SecurityPage() {
-  const { profile, loading: authLoading } = useAuth();
+  const { profile, loading: authLoading, token } = useAuth();
   const isAdmin = profile?.role === "admin";
   const [blockThreshold, setBlockThreshold] = useState(85);
   const [sanitizeThreshold, setSanitizeThreshold] = useState(60);
@@ -27,6 +27,36 @@ export default function SecurityPage() {
   const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isLive, setIsLive] = useState<boolean>(true);
+  const [guard, setGuard] = useState<GuardrailSettings | null>(null);
+  const [rateLimit, setRateLimit] = useState<number>(60);
+  const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const applyGuard = (g: GuardrailSettings) => {
+    setGuard(g);
+    setBlockThreshold(Math.round(g.block_threshold * 100));
+    setSanitizeThreshold(Math.round(g.sanitize_threshold * 100));
+    setRateLimit(g.rate_limit_per_minute);
+  };
+
+  useEffect(() => {
+    fetchGuardrailSettings().then((g) => {
+      if (g) applyGuard(g);
+    });
+  }, []);
+
+  const saveGuard = async (update: Parameters<typeof updateGuardrailSettings>[0]) => {
+    setSaving(true);
+    const res = await updateGuardrailSettings(update, token);
+    if (res.ok) {
+      const fresh = await fetchGuardrailSettings();
+      if (fresh) applyGuard(fresh);
+      setSaveMsg({ ok: true, text: "Saved. Applies to the next request." });
+    } else {
+      setSaveMsg({ ok: false, text: res.error || "Could not save." });
+    }
+    setSaving(false);
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -90,11 +120,11 @@ export default function SecurityPage() {
             iconColor="rose"
           />
           <KPICard
-            title="Classifier Accuracy"
-            value="99.4%"
-            change="0.12% false pos"
+            title="Classifier F1 (held-out)"
+            value="0.85"
+            change="0% false pos"
             isPositiveChange={true}
-            timeframe="DeBERTa-v3 + Rules"
+            timeframe="deepset test, n=116"
             icon={Lock}
             iconColor="emerald"
           />
@@ -192,11 +222,11 @@ export default function SecurityPage() {
             </div>
 
             <div className="mt-6 pt-4 border-t border-[#E4E7EB] flex items-center gap-6 text-xs text-[#64748B]">
-              <span><span className="font-semibold text-[#0F172A]">TF-IDF + Regex</span> — primary model</span>
+              <span><span className="font-semibold text-[#0F172A]">TF-IDF (word+char) + Regex</span> — primary model</span>
               <span className="text-[#E4E7EB]">|</span>
-              <span><span className="font-semibold text-emerald-600">0.88</span> cosine threshold</span>
+              <span><span className="font-semibold text-emerald-600">{guard ? guard.cache_threshold : 0.92}</span> cache cosine threshold</span>
               <span className="text-[#E4E7EB]">|</span>
-              <span><span className="font-semibold text-[#0F172A]">128</span> signatures active</span>
+              <span><span className="font-semibold text-[#0F172A]">Jailbreak + injection regex layers</span> active</span>
             </div>
           </div>
 
@@ -272,7 +302,48 @@ export default function SecurityPage() {
               </div>
             </div>
 
-            <div className="mt-6 pt-4 border-t border-[#E4E7EB] flex items-center justify-between">
+            <div className="mt-6 pt-4 border-t border-[#E4E7EB] space-y-3" data-testid="guardrail-controls">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs text-[#64748B] mr-1">Preset:</span>
+                {["relaxed", "balanced", "strict"].map((p) => (
+                  <button key={p} disabled={saving} onClick={() => saveGuard({ preset: p })}
+                    className="px-2.5 py-1 rounded-lg text-xs font-semibold border border-[#E4E7EB] bg-[#F8FAFC] hover:bg-white capitalize disabled:opacity-50">
+                    {p}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-4 flex-wrap text-xs text-[#334155]">
+                {(["injection", "jailbreak", "pii"] as const).map((k) => (
+                  <label key={k} className="flex items-center gap-1.5 cursor-pointer capitalize">
+                    <input type="checkbox" checked={guard?.categories[k] ?? true} disabled={saving}
+                      onChange={(e) => saveGuard({ [`${k}_enabled`]: e.target.checked } as Record<string, boolean>)} />
+                    {k === "pii" ? "PII" : k}
+                  </label>
+                ))}
+              </div>
+              <div className="flex items-center gap-2 text-xs text-[#334155] flex-wrap">
+                <span className="text-[#64748B]">PII action:</span>
+                <select value={guard?.pii_action ?? "sanitize"} disabled={saving}
+                  onChange={(e) => saveGuard({ pii_action: e.target.value })}
+                  className="border border-[#E4E7EB] rounded-lg px-2 py-1 bg-white">
+                  <option value="sanitize">Mask and forward</option>
+                  <option value="block">Block</option>
+                  <option value="flag">Flag only</option>
+                </select>
+                <span className="text-[#64748B] ml-2">Rate limit/min:</span>
+                <input type="number" min={1} value={rateLimit} onChange={(e) => setRateLimit(Number(e.target.value))}
+                  className="w-20 border border-[#E4E7EB] rounded-lg px-2 py-1" />
+              </div>
+              <div className="flex items-center gap-3">
+                <button disabled={saving}
+                  onClick={() => saveGuard({ block_threshold: blockThreshold / 100, sanitize_threshold: sanitizeThreshold / 100, rate_limit_per_minute: rateLimit })}
+                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50">
+                  {saving ? "Saving..." : "Apply thresholds & rate limit"}
+                </button>
+                {saveMsg && <span className={`text-xs ${saveMsg.ok ? "text-emerald-700" : "text-rose-700"}`}>{saveMsg.text}</span>}
+              </div>
+            </div>
+            <div className="mt-4 pt-4 border-t border-[#E4E7EB] flex items-center justify-between">
               <span className="text-xs text-[#64748B]">Auto-ban malicious IPs:</span>
               <StatusBadge status="success" label="Active (3+ attempts)" />
             </div>
