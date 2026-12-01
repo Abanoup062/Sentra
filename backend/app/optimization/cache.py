@@ -11,6 +11,7 @@ catches rewordings and small edits but is NOT a neural sentence embedding) or mi
 (sentence-transformers all-MiniLM-L6-v2, used only if installed and its weights are available).
 """
 import re
+import json
 import time
 import math
 import hashlib
@@ -77,7 +78,36 @@ class SemanticCache:
             del self._store[oldest]
 
     # ---- API ----
+    async def _redis_lookup(self, r, prompt: str, tenant: str, threshold: float) -> Optional[Dict[str, Any]]:
+        key = f"sentra:cache:{tenant}:{hashlib.sha256(_norm(prompt).encode()).hexdigest()}"
+        raw = await r.get(key)
+        if raw:
+            return {**json.loads(raw), "match": "exact", "similarity": 1.0}
+        members = await r.smembers(f"sentra:cache:idx:{tenant}")
+        if not members:
+            return None
+        q = self._embed(prompt)
+        best, best_entry = 0.0, None
+        for m in members:
+            raw = await r.get(m if isinstance(m, str) else m.decode())
+            if not raw:
+                continue  # expired; index is cleaned lazily
+            entry = json.loads(raw)
+            sim = sum(a * b for a, b in zip(q, entry["embedding"]))
+            if sim > best:
+                best, best_entry = sim, entry
+        if best_entry is not None and best >= threshold:
+            return {**best_entry, "match": "semantic", "similarity": round(best, 4)}
+        return None
+
     async def lookup(self, prompt: str, tenant: str = "anon") -> Optional[Dict[str, Any]]:
+        from .redis_client import get_redis
+        r = await get_redis()
+        if r is not None:
+            try:
+                return await self._redis_lookup(r, prompt, tenant, float(settings.SEMANTIC_CACHE_SIMILARITY_THRESHOLD))
+            except Exception as e:
+                logger.warning(f"Redis cache lookup failed, using memory: {e}")
         now = time.time()
         ttl = settings.CACHE_TTL_SECONDS
         key = f"{tenant}:{hashlib.sha256(_norm(prompt).encode()).hexdigest()}"
@@ -99,8 +129,7 @@ class SemanticCache:
         return None
 
     async def store(self, prompt: str, response: str, model: str, tokens: Dict[str, int], tenant: str = "anon"):
-        key = f"{tenant}:{hashlib.sha256(_norm(prompt).encode()).hexdigest()}"
-        self._store[key] = {
+        entry = {
             "tenant": tenant,
             "response": response,
             "model": model,
@@ -108,6 +137,18 @@ class SemanticCache:
             "cached_at": time.time(),
             "embedding": self._embed(prompt),
         }
+        from .redis_client import get_redis
+        r = await get_redis()
+        if r is not None:
+            try:
+                h = hashlib.sha256(_norm(prompt).encode()).hexdigest()
+                key = f"sentra:cache:{tenant}:{h}"
+                await r.set(key, json.dumps(entry), ex=int(settings.CACHE_TTL_SECONDS))
+                await r.sadd(f"sentra:cache:idx:{tenant}", key)
+                return
+            except Exception as e:
+                logger.warning(f"Redis cache store failed, using memory: {e}")
+        self._store[f"{tenant}:{hashlib.sha256(_norm(prompt).encode()).hexdigest()}"] = entry
         self._evict()
 
     def clear(self):

@@ -16,26 +16,13 @@ logger = logging.getLogger("sentra.ratelimit")
 class RateLimiter:
     def __init__(self):
         self._mem: Dict[str, Deque[float]] = defaultdict(deque)
-        self._redis = None
-        self._redis_checked = False
         self.backend = "memory"
 
     async def _get_redis(self):
-        if self._redis_checked:
-            return self._redis
-        self._redis_checked = True
-        if not getattr(settings, "RATE_LIMIT_USE_REDIS", True):
-            return None
-        try:
-            import redis.asyncio as aioredis
-            client = aioredis.from_url(settings.REDIS_URL, socket_connect_timeout=0.3, socket_timeout=0.3)
-            await client.ping()
-            self._redis = client
-            self.backend = "redis"
-        except Exception as e:
-            logger.warning(f"Redis unavailable for rate limiting, using in-memory window: {e}")
-            self._redis = None
-        return self._redis
+        from .redis_client import get_redis
+        r = await get_redis()
+        self.backend = "redis" if r is not None else "memory"
+        return r
 
     async def check(self, key: str, limit: int = None, window_s: int = None) -> Tuple[bool, int, int]:
         """Returns (allowed, remaining, retry_after_seconds)."""
