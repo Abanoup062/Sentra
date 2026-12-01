@@ -1,0 +1,56 @@
+name: Publish transformer model
+
+# One-time (or re-runnable) publish step: pulls the trained model artifact from the
+# "Train transformer classifier" run, quantizes it to int8, evaluates the quantized
+# model on the deepset test split, and publishes everything as the transformer-v1
+# release. backend/benchmarks/fetch_transformer_model.py downloads from that release.
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Actions run id of the training run whose artifact to publish"
+        default: "46734116456"
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download trained model artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: transformer-model
+          path: model
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install onnxruntime transformers numpy scikit-learn pyarrow
+      - name: Quantize to int8
+        run: python backend/benchmarks/quantize_onnx.py model
+      - name: Evaluate quantized model
+        run: python backend/benchmarks/eval_onnx.py model model/transformer_int8_results.json
+      - name: Create release with model assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete transformer-v1 --yes 2>/dev/null || true
+          git tag -f transformer-v1 2>/dev/null || true
+          gh release create transformer-v1 \
+            --title "Transformer injection classifier v1" \
+            --notes "DistilBERT fine-tuned on deepset/prompt-injections (2 epochs, CPU). model-int8.onnx is the dynamic-int8-quantized model the detector loads; transformer_int8_results.json holds its held-out metrics. Download with backend/benchmarks/fetch_transformer_model.py" \
+            model/model-int8.onnx \
+            model/transformer_int8_results.json \
+            model/tokenizer.json \
+            model/tokenizer_config.json \
+            model/vocab.txt \
+            model/special_tokens_map.json
