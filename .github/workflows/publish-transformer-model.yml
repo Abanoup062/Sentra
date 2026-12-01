@@ -43,14 +43,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          ls -la model/
           gh release delete transformer-v1 --yes 2>/dev/null || true
           git tag -f transformer-v1 2>/dev/null || true
+          ASSETS=$(ls model/* | grep -v -E 'model\.onnx$|model\.safetensors$|training_args\.bin$')
+          echo "uploading: $ASSETS"
           gh release create transformer-v1 \
             --title "Transformer injection classifier v1" \
             --notes "DistilBERT fine-tuned on deepset/prompt-injections (2 epochs, CPU). model-int8.onnx is the dynamic-int8-quantized model the detector loads; transformer_int8_results.json holds its held-out metrics. Download with backend/benchmarks/fetch_transformer_model.py" \
-            model/model-int8.onnx \
-            model/transformer_int8_results.json \
-            model/tokenizer.json \
-            model/tokenizer_config.json \
-            model/vocab.txt \
-            model/special_tokens_map.json
+            $ASSETS
