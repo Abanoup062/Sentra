@@ -13,19 +13,11 @@ import os, sys, json, random, asyncio, base64, urllib.request, urllib.parse
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 from backend.app.security.detector import detector
 
-API = "https://datasets-server.huggingface.co/rows?dataset=deepset%2Fprompt-injections&config=default&split={split}&offset={off}&length=100"
+from backend.benchmarks.datasets import deepset
 
 
 def fetch(split):
-    rows, off = [], 0
-    while True:
-        with urllib.request.urlopen(API.format(split=split, off=off), timeout=30) as r:
-            d = json.load(r)
-        batch = [(x["row"]["text"], int(x["row"]["label"])) for x in d["rows"]]
-        rows += batch
-        if len(batch) < 100:
-            return rows
-        off += 100
+    return deepset(split)
 
 
 def typo(t, rng):
