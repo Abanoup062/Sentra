@@ -64,6 +64,14 @@ def decode_hidden_payloads(text: str) -> List[str]:
                 out.append(raw)
         except (binascii.Error, UnicodeDecodeError, ValueError):
             pass
+    # backslash escapes such as \\x69\\x67\\x6e... or \\u0069...
+    if re.search(r"(?:\\x[0-9a-fA-F]{2}|\\u[0-9a-fA-F]{4}){4,}", text):
+        try:
+            raw = text.encode("latin-1", "backslashreplace").decode("unicode_escape")
+            if raw != text:
+                out.append(raw)
+        except Exception:
+            pass
     for m in re.finditer(r"(?<![0-9a-fA-F])(?:[0-9a-fA-F]{2}){12,}(?![0-9a-fA-F])", text):
         try:
             raw = bytes.fromhex(m.group(0)).decode("utf-8")
