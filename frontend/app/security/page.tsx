@@ -227,6 +227,8 @@ export default function SecurityPage() {
               <span><span className="font-semibold text-emerald-600">{guard ? guard.cache_threshold : 0.92}</span> cache cosine threshold</span>
               <span className="text-[#E4E7EB]">|</span>
               <span><span className="font-semibold text-[#0F172A]">Jailbreak + injection regex layers</span> active</span>
+              <span className="text-[#E4E7EB]">|</span>
+              <span><span className="font-semibold text-[#0F172A]">DistilBERT F1 0.929</span> trained (CI), not yet wired in</span>
             </div>
           </div>
 
