@@ -45,8 +45,7 @@ jobs:
         run: |
           ls -la model/
           gh release delete transformer-v1 --yes 2>/dev/null || true
-          git tag -f transformer-v1 2>/dev/null || true
-          ASSETS=$(ls model/* | grep -v -E 'model\.onnx$|model\.safetensors$|training_args\.bin$')
+          ASSETS=$(ls model/* | grep -v -E 'model\.onnx$|model\.onnx\.data$|model\.safetensors$|training_args\.bin$')
           echo "uploading: $ASSETS"
           gh release create transformer-v1 \
             --title "Transformer injection classifier v1" \
