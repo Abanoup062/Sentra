@@ -83,3 +83,41 @@ def adv_glue_benign():
         except Exception:
             pass
     return out
+
+
+def combined_split(seed=3):
+    """The combined training set used by train_classifier.py and train_transformer.py:
+    deepset + wambosec + TensorTrust attacks, benign from deepset + wambosec + AdvGLUE
+    (hard negatives). Deduped by md5; TensorTrust split 80/20 by sample_id.
+    Returns (train, held_out) where held_out maps source name -> rows."""
+    import random, hashlib
+    rng = random.Random(seed)
+    dtr, dte = deepset("train"), deepset("test")
+    wtr, wte = wambosec("train"), wambosec("test")
+    tt = tensor_trust()
+    adv = adv_glue_benign()
+    rng.shuffle(adv)
+
+    tt_ids = sorted({sid for _, _, sid in tt})
+    rng.shuffle(tt_ids)
+    tt_test_ids = set(tt_ids[: len(tt_ids) // 5])
+    tt_train = [(t, l) for t, l, sid in tt if sid not in tt_test_ids]
+    tt_test = [(t[:2000], l) for t, l, sid in tt if sid in tt_test_ids]
+    adv_train, adv_test = adv[: int(len(adv) * 0.8)], adv[int(len(adv) * 0.8):]
+
+    train, seen = [], set()
+    test_texts = {hashlib.md5(t.encode()).hexdigest() for t, _ in dte + wte + tt_test}
+    for t, l in dtr + wtr + [(a[:2000], a_l) for a, a_l in tt_train] + [(a, 0) for a in adv_train]:
+        h = hashlib.md5(t.encode()).hexdigest()
+        if h in seen or h in test_texts:
+            continue
+        seen.add(h)
+        train.append((t[:2000], l))
+
+    held_out = {
+        "deepset_test": dte,
+        "wambosec_test": wte,
+        "tensor_trust_test": tt_test,
+        "advglue_benign_test": [(t, 0) for t in adv_test],
+    }
+    return train, held_out

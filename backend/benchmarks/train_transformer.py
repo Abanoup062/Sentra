@@ -1,22 +1,28 @@
 """
 DistilBERT prompt-injection classifier (docs Phase 4). NOT executed in the build environment
-(1 CPU / 1 GB RAM, no GPU). Run it on a GPU box or Colab:
+(1 CPU / 1 GB RAM, no GPU). Run it on a GPU box, Colab, or the "Train transformer classifier"
+GitHub Actions workflow:
 
-    pip install torch transformers datasets scikit-learn onnx
+    pip install torch transformers scikit-learn onnx onnxscript pyarrow
     python backend/benchmarks/train_transformer.py
 
-It fine-tunes distilbert-base-uncased (use --model microsoft/deberta-v3-small for the DeBERTa comparison) on
-deepset/prompt-injections, reports precision/recall/F1/FPR/PR-AUC on the held-out test split next to the
-TF-IDF baseline in results/classifier_comparison.json, and exports ONNX for fast CPU inference.
-To use the result, load the ONNX model in app/security/detector.py in place of the pickle (same predict_proba contract).
+Fine-tunes distilbert-base-uncased (use --model microsoft/deberta-v3-small for the DeBERTa
+comparison) on the COMBINED dataset (deepset + wambosec + TensorTrust attacks, benign from
+deepset + wambosec + AdvGLUE hard negatives; see datasets.combined_split), reports
+precision/recall/F1/FPR/PR-AUC per held-out source, and exports ONNX for fast CPU inference.
+Then run publish-transformer-model.yml to quantize, evaluate and release the model; the
+detector loads it via app/security/weights/transformer/model-int8.onnx (same predict_proba
+contract as the pickle), falling back to TF-IDF when the file is absent.
 """
 import os, sys, json, argparse
 sys.path.insert(0, os.path.dirname(__file__))
-from eval_detection import fetch, metrics
+from datasets import combined_split
+from eval_detection import metrics
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--model", default="distilbert-base-uncased")
-ap.add_argument("--epochs", type=int, default=4)
+ap.add_argument("--epochs", type=int, default=2)
+ap.add_argument("--batch-size", type=int, default=32)
 ap.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "results", "transformer"))
 a = ap.parse_args()
 
@@ -24,7 +30,8 @@ import numpy as np, torch
 from transformers import AutoTokenizer, AutoModelForSequenceClassification
 from sklearn.metrics import average_precision_score
 
-train, test = fetch("train"), fetch("test")
+train, held_out = combined_split()
+print(f"train rows: {len(train)} ({sum(l for _, l in train)} attacks)")
 tok = AutoTokenizer.from_pretrained(a.model)
 model = AutoModelForSequenceClassification.from_pretrained(a.model, num_labels=2)
 dev = "cuda" if torch.cuda.is_available() else "cpu"
@@ -41,18 +48,28 @@ def batches(rows, bs, shuffle):
 
 for ep in range(a.epochs):
     model.train()
-    for enc, y in batches(train, 16, True):
+    for enc, y in batches(train, a.batch_size, True):
         loss = model(**enc, labels=y).loss
         loss.backward(); opt.step(); opt.zero_grad()
-    print("epoch", ep, "loss", float(loss))
+    print("epoch", ep, "loss", float(loss), flush=True)
 
-model.eval(); probs = []
-with torch.no_grad():
-    for enc, _ in batches(test, 32, False):
-        probs += torch.softmax(model(**enc).logits, -1)[:, 1].cpu().tolist()
-y = [l for _, l in test]
-res = {"model": a.model, "test_metrics_at_0.5": metrics(y, [int(p >= 0.5) for p in probs]),
-       "pr_auc": round(float(average_precision_score(y, probs)), 3)}
+
+def eval_rows(rows):
+    model.eval(); probs = []
+    with torch.no_grad():
+        for enc, _ in batches(rows, 64, False):
+            probs += torch.softmax(model(**enc).logits, -1)[:, 1].cpu().tolist()
+    y = [l for _, l in rows]
+    m = metrics(y, [int(p >= 0.5) for p in probs])
+    if 0 < sum(y) < len(y):
+        m["pr_auc"] = round(float(average_precision_score(y, probs)), 3)
+    return m
+
+res = {"model": a.model, "train_rows": len(train), "epochs": a.epochs,
+       "deepset_test": eval_rows(held_out["deepset_test"]),
+       "wambosec_test": eval_rows(held_out["wambosec_test"]),
+       "tensor_trust_attacks_recall": eval_rows(held_out["tensor_trust_test"])["recall"],
+       "advglue_benign_fpr": eval_rows(held_out["advglue_benign_test"])["false_positive_rate"]}
 os.makedirs(a.out, exist_ok=True)
 json.dump(res, open(os.path.join(a.out, "transformer_results.json"), "w"), indent=2)
 model.save_pretrained(a.out); tok.save_pretrained(a.out)
