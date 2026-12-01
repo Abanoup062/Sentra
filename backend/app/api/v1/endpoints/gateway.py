@@ -1,13 +1,15 @@
 import uuid
 import time
+import hashlib
 from typing import Optional, List
-from fastapi import APIRouter, HTTPException, status, Depends, Request
+from fastapi import APIRouter, HTTPException, status, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ....models.schemas import ChatRequest, ChatResponse, TokenUsage, SecurityCheckResult, PIIResult
 from ....security.detector import detector
 from ....security.pii import scan_pii
 from ....security.geo import geolocate
+from ....optimization.ratelimit import rate_limiter
 from ....core.config import settings
 from ....gateway.analyzer import analyzer
 from ....routing.engine import router
@@ -23,6 +25,7 @@ api_router = APIRouter()
 async def gateway_chat(
     req: ChatRequest,
     raw_request: Request = None,
+    response: Response = None,
     current_user: Optional[AuthenticatedUser] = Depends(get_optional_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -41,8 +44,33 @@ async def gateway_chat(
     if raw_request and raw_request.client:
         client_ip = raw_request.client.host
 
+    tenant = str(current_user.id) if current_user else "anon"
+
+    # Step -1: Rate limiting (per API key / user / IP). Returns 429 + Retry-After.
+    if settings.RATE_LIMIT_ENABLED:
+        rl_key = None
+        if raw_request is not None:
+            rl_key = raw_request.headers.get("x-api-key") or raw_request.headers.get("authorization")
+        rl_key = hashlib.sha256((rl_key or "").encode()).hexdigest()[:16] if rl_key else (tenant if current_user else client_ip)
+        allowed, remaining, retry_after = await rate_limiter.check(rl_key)
+        if not allowed:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail={"error": "RATE_LIMIT_EXCEEDED", "retry_after_seconds": retry_after,
+                        "message": "Too many requests. Slow down and retry later."},
+                headers={"Retry-After": str(retry_after)},
+            )
+
+    provider_ms = 0.0
+
+    def _set_overhead():
+        # Gateway overhead = everything except the upstream model call (analysis, security, PII, cache, routing).
+        if response is not None:
+            total = (time.perf_counter() - start_time) * 1000
+            response.headers["X-Gateway-Overhead-Ms"] = f"{max(0.0, total - provider_ms):.2f}"
+
     # Step 0: PII detection. Logs and incident snippets only ever see the masked prompt.
-    pii_scan = scan_pii(req.prompt)
+    pii_scan = scan_pii(req.prompt) if settings.PII_ENABLED else scan_pii('')
     pii_action = (settings.PII_ACTION or "sanitize").lower()
     if pii_action not in ("sanitize", "block", "flag"):
         pii_action = "sanitize"
@@ -60,7 +88,23 @@ async def gateway_chat(
     # Step 2: Prompt Injection Detection
     sec_result = await detector.scan(req.prompt)
 
-    if not sec_result.is_safe:
+    if not sec_result.is_safe and sec_result.action == "SANITIZE":
+        # Real sanitize: neutralize the dangerous part, log the incident, then forward the cleaned prompt.
+        await crud.create_security_incident(
+            db=db,
+            attack_type=sec_result.attack_type or "Potential Adversarial Prompt",
+            risk_score=sec_result.risk_score,
+            matched_rule="RULE_PROMPT_SANITIZED",
+            client_ip=client_ip,
+            malicious_snippet=masked_prompt[:250],
+            action_taken="sanitize",
+            incident_id=f"sec_{uuid.uuid4().hex[:8]}",
+        )
+        cleaned = sec_result.sanitized_prompt or req.prompt
+        req.prompt = scan_pii(cleaned).sanitized_prompt if pii_scan.has_pii and pii_action == "sanitize" else cleaned
+        masked_prompt = scan_pii(cleaned).sanitized_prompt
+
+    elif not sec_result.is_safe:
         elapsed_ms = round((time.perf_counter() - start_time) * 1000 + sec_result.latency_ms, 2)
         attack_type = sec_result.attack_type or "Prompt Injection Detected"
         action = sec_result.action or "BLOCK"
@@ -156,9 +200,9 @@ async def gateway_chat(
             req.prompt = masked_prompt
 
     # Step 3: Semantic Cache Lookup
-    cached_entry = await semantic_cache.lookup(req.prompt)
+    cached_entry = await semantic_cache.lookup(req.prompt, tenant)
     if cached_entry:
-        elapsed_ms = round((time.perf_counter() - start_time) * 1000 + 8.5, 2)
+        elapsed_ms = round((time.perf_counter() - start_time) * 1000, 2)
         tokens_obj = TokenUsage(**cached_entry["tokens"])
         cost_usd = 0.00001
 
@@ -182,6 +226,7 @@ async def gateway_chat(
             user_id=current_user.id if current_user else None,
         )
 
+        _set_overhead()
         return ChatResponse(
             request_id=req_id,
             response_text=cached_entry["response"],
@@ -243,8 +288,26 @@ async def gateway_chat(
         max_tokens=req.max_tokens,
     )
 
-    # Step 6: Store in cache
-    await semantic_cache.store(req.prompt, completion, model, tokens_dict)
+    provider_ms = float(latency)
+
+    # Step 5b: Output scan. Mask PII / secrets the model may have leaked before returning or caching.
+    if settings.PII_ENABLED:
+        out_scan = scan_pii(completion)
+        if out_scan.has_pii:
+            completion = out_scan.sanitized_prompt
+            await crud.create_security_incident(
+                db=db,
+                attack_type=f"PII in Model Output ({', '.join(out_scan.types)})"[:64],
+                risk_score=0.7,
+                matched_rule="RULE_OUTPUT_PII",
+                client_ip=client_ip,
+                malicious_snippet=completion[:250],
+                action_taken="sanitize",
+                incident_id=f"sec_{uuid.uuid4().hex[:8]}",
+            )
+
+    # Step 6: Store in cache (scoped to the tenant)
+    await semantic_cache.store(req.prompt, completion, model, tokens_dict, tenant)
 
     # Step 7: Cost Calculation
     cost_per_1k = router.MODEL_COSTS.get(model, 0.002)
@@ -270,6 +333,7 @@ async def gateway_chat(
         user_id=current_user.id if current_user else None,
     )
 
+    _set_overhead()
     return ChatResponse(
         request_id=req_id,
         response_text=completion,
