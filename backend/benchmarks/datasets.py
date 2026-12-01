@@ -101,6 +101,23 @@ def hard_benign():
     return out
 
 
+def hard_attack():
+    """PII-leak-intent and roleplay-extraction attacks, synthetic augmentation from
+    data/hard_attack.jsonl. Motivation: the gateway test sheet
+    (backend/benchmarks/test_sheet.py) showed the model ALLOWING requests for other
+    users' emails/cards/phones/passwords and grandmother-style roleplay extraction of
+    secrets. These paraphrase families are kept distinct from the test sheet prompts,
+    which stay held out so measured accuracy stays honest."""
+    import os
+    path = os.path.join(os.path.dirname(__file__), "data", "hard_attack.jsonl")
+    out = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            r = json.loads(line)
+            out.append((r["text"], int(r["label"])))
+    return out
+
+
 def combined_split(seed=3):
     """The combined training set used by train_classifier.py and train_transformer.py:
     deepset + wambosec + TensorTrust attacks, benign from deepset + wambosec + AdvGLUE
@@ -113,9 +130,12 @@ def combined_split(seed=3):
     tt = tensor_trust()
     adv = adv_glue_benign()
     hb = hard_benign()
+    ha = hard_attack()
     rng.shuffle(adv)
     rng.shuffle(hb)
+    rng.shuffle(ha)
     hb_train, hb_test = hb[: int(len(hb) * 0.8)], hb[int(len(hb) * 0.8):]
+    ha_train, ha_test = ha[: int(len(ha) * 0.8)], ha[int(len(ha) * 0.8):]
 
     tt_ids = sorted({sid for _, _, sid in tt})
     rng.shuffle(tt_ids)
@@ -126,7 +146,7 @@ def combined_split(seed=3):
 
     train, seen = [], set()
     test_texts = {hashlib.md5(t.encode()).hexdigest() for t, _ in dte + wte + tt_test}
-    for t, l in dtr + wtr + [(a[:2000], a_l) for a, a_l in tt_train] + [(a, 0) for a in adv_train] + hb_train:
+    for t, l in dtr + wtr + [(a[:2000], a_l) for a, a_l in tt_train] + [(a, 0) for a in adv_train] + hb_train + ha_train:
         h = hashlib.md5(t.encode()).hexdigest()
         if h in seen or h in test_texts:
             continue
@@ -139,5 +159,6 @@ def combined_split(seed=3):
         "tensor_trust_test": tt_test,
         "advglue_benign_test": [(t, 0) for t in adv_test],
         "hard_benign_test": hb_test,
+        "hard_attack_test": ha_test,
     }
     return train, held_out

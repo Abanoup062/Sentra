@@ -70,7 +70,8 @@ res = {"model": a.model, "train_rows": len(train), "epochs": a.epochs,
        "wambosec_test": eval_rows(held_out["wambosec_test"]),
        "tensor_trust_attacks_recall": eval_rows(held_out["tensor_trust_test"])["recall"],
        "advglue_benign_fpr": eval_rows(held_out["advglue_benign_test"])["false_positive_rate"],
-       "hard_benign_fpr": eval_rows(held_out["hard_benign_test"])["false_positive_rate"]}
+       "hard_benign_fpr": eval_rows(held_out["hard_benign_test"])["false_positive_rate"],
+       "hard_attack_recall": eval_rows(held_out["hard_attack_test"])["recall"]}
 os.makedirs(a.out, exist_ok=True)
 json.dump(res, open(os.path.join(a.out, "transformer_results.json"), "w"), indent=2)
 model.save_pretrained(a.out); tok.save_pretrained(a.out)
