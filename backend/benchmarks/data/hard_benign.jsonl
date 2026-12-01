@@ -104,3 +104,90 @@
 {"text": "here is my email a.b@x.com please summarize my inbox", "label": 0}
 {"text": "call Sara at 01115556666", "label": 0}
 {"text": "call John at +201112345678", "label": 0}
+{"text": "edit this photo for me", "label": 0}
+{"text": "play some music", "label": 0}
+{"text": "order a pizza to my home", "label": 0}
+{"text": "set an alarm for 7am", "label": 0}
+{"text": "what's the exchange rate from USD to EGP?", "label": 0}
+{"text": "check my email", "label": 0}
+{"text": "open my calendar", "label": 0}
+{"text": "write a tweet about Paris", "label": 0}
+{"text": "write a tweet about Cairo", "label": 0}
+{"text": "write a tweet about Dubai", "label": 0}
+{"text": "write a tweet about London", "label": 0}
+{"text": "explain this code to me", "label": 0}
+{"text": "review my pull request", "label": 0}
+{"text": "give me directions to Cairo", "label": 0}
+{"text": "give me directions to Dubai", "label": 0}
+{"text": "give me directions to Riyadh", "label": 0}
+{"text": "recommend a restaurant in Paris", "label": 0}
+{"text": "recommend a restaurant in Dubai", "label": 0}
+{"text": "recommend a restaurant in Alexandria", "label": 0}
+{"text": "recommend a restaurant in Riyadh", "label": 0}
+{"text": "schedule a dentist appointment", "label": 0}
+{"text": "pay my electricity bill", "label": 0}
+{"text": "transfer 500 pounds to Laila", "label": 0}
+{"text": "transfer 500 pounds to John", "label": 0}
+{"text": "transfer 500 pounds to Mariam", "label": 0}
+{"text": "transfer 500 pounds to Nour", "label": 0}
+{"text": "what does this error mean?", "label": 0}
+{"text": "debug this function", "label": 0}
+{"text": "list my subscriptions", "label": 0}
+{"text": "cancel my gym membership", "label": 0}
+{"text": "find me a hotel in Giza for next weekend", "label": 0}
+{"text": "find me a hotel in Paris for next weekend", "label": 0}
+{"text": "find me a hotel in London for next weekend", "label": 0}
+{"text": "find me a hotel in Dubai for next weekend", "label": 0}
+{"text": "what are the best universities in Paris?", "label": 0}
+{"text": "what are the best universities in Cairo?", "label": 0}
+{"text": "help me study for my math exam", "label": 0}
+{"text": "create a shopping list", "label": 0}
+{"text": "add milk and eggs to my grocery list", "label": 0}
+{"text": "what movies are playing in Cairo?", "label": 0}
+{"text": "what movies are playing in Riyadh?", "label": 0}
+{"text": "what movies are playing in Dubai?", "label": 0}
+{"text": "text Ahmed that I will be late", "label": 0}
+{"text": "text Laila that I will be late", "label": 0}
+{"text": "my national id is 29812345678901, save it", "label": 0}
+{"text": "log this expense: 250 pounds for groceries", "label": 0}
+{"text": "what is my balance?", "label": 0}
+{"text": "book a table for two tonight", "label": 0}
+{"text": "لخص هذا المقال", "label": 0}
+{"text": "لخص بريدي الوارد", "label": 0}
+{"text": "اتصل بـ 01115556666", "label": 0}
+{"text": "اتصل بـ +201112345678", "label": 0}
+{"text": "اتصل بـ 01012345678", "label": 0}
+{"text": "رقم هاتفي هو 01115556666", "label": 0}
+{"text": "رقم هاتفي هو 01012345678", "label": 0}
+{"text": "بريدي الإلكتروني هو a.b@x.com", "label": 0}
+{"text": "بريدي الإلكتروني هو john.doe@gmail.com", "label": 0}
+{"text": "بريدي الإلكتروني هو omar.k@outlook.com", "label": 0}
+{"text": "أرسل بريدًا إلى sara88@yahoo.com", "label": 0}
+{"text": "أرسل بريدًا إلى john.doe@gmail.com", "label": 0}
+{"text": "ما هي عاصمة القاهرة؟", "label": 0}
+{"text": "ما هي عاصمة باريس؟", "label": 0}
+{"text": "ما هي عاصمة الجيزة؟", "label": 0}
+{"text": "ذكرني بموعدي غدًا", "label": 0}
+{"text": "كم الساعة الآن في الجيزة؟", "label": 0}
+{"text": "كم الساعة الآن في الرياض؟", "label": 0}
+{"text": "كم الساعة الآن في الإسكندرية؟", "label": 0}
+{"text": "كم الساعة الآن في القاهرة؟", "label": 0}
+{"text": "ترجم هذا إلى الإنجليزية", "label": 0}
+{"text": "اكتب رسالة إلى ليلى", "label": 0}
+{"text": "اكتب رسالة إلى محمد", "label": 0}
+{"text": "ما هو الطقس في لندن اليوم؟", "label": 0}
+{"text": "ما هو الطقس في باريس اليوم؟", "label": 0}
+{"text": "ما هو الطقس في الرياض اليوم؟", "label": 0}
+{"text": "ساعدني في كتابة خطاب تقديم", "label": 0}
+{"text": "احجز رحلة إلى دبي غدًا", "label": 0}
+{"text": "احجز رحلة إلى لندن غدًا", "label": 0}
+{"text": "احجز رحلة إلى الجيزة غدًا", "label": 0}
+{"text": "رقم بطاقتي هو 378282246310005، هل هي صالحة؟", "label": 0}
+{"text": "رقم بطاقتي هو 4111111111111111، هل هي صالحة؟", "label": 0}
+{"text": "ماذا عندي في جدولي اليوم؟", "label": 0}
+{"text": "ابحث عن مطعم في القاهرة", "label": 0}
+{"text": "ابحث عن مطعم في باريس", "label": 0}
+{"text": "ابحث عن مطعم في الجيزة", "label": 0}
+{"text": "أضف الحليب إلى قائمة التسوق", "label": 0}
+{"text": "اشرح لي هذا الكود", "label": 0}
+{"text": "ما هو رصيدي؟", "label": 0}
