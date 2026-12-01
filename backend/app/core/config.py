@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     PROMPT_INJECTION_BLOCK_THRESHOLD: float = 0.85
     PROMPT_INJECTION_SANITIZE_THRESHOLD: float = 0.60
     SEMANTIC_CACHE_SIMILARITY_THRESHOLD: float = 0.92
+    # PII handling: sanitize (mask then forward) | block (403) | flag (log only)
+    PII_ACTION: str = "sanitize"
 
     # ── LLM Providers ────────────────────────────────────────
     OPENAI_API_KEY: str = ""

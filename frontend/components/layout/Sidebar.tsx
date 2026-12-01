@@ -14,6 +14,7 @@ import {
   KeyRound,
   Settings,
   BarChart3,
+  Globe2,
 } from "lucide-react";
 import { useAuth } from "@/lib/authContext";
 
@@ -29,6 +30,7 @@ const navItems = [
     badgeType: "danger",
     adminOnly: true,
   },
+  { name: "Live Attack Map", href: "/attack-map", icon: Globe2, badge: "Live", adminOnly: true },
   { name: "Model Routing", href: "/routing", icon: Split, badge: null, adminOnly: true },
   {
     name: "LLM Providers",
