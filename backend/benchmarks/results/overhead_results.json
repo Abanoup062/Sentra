@@ -1,0 +1,77 @@
+{
+  "machine": {
+    "python": "3.10.12",
+    "platform": "Linux-7.3.4-x86_64-with-glibc2.35",
+    "cpus": 1
+  },
+  "note": "In-process ASGI, mock LLM, no DB, no network. Overhead excludes real provider latency.",
+  "requests_total": 1200,
+  "warmup_dropped": 50,
+  "gateway_overhead_header_ms (allowed requests)": {
+    "n": 604,
+    "mean": 2.361,
+    "p50": 2.38,
+    "p95": 3.49,
+    "p99": 3.85,
+    "max": 4.12
+  },
+  "end_to_end_in_process_ms (all requests incl. blocked)": {
+    "n": 1150,
+    "mean": 2.316,
+    "p50": 2.317,
+    "p95": 4.286,
+    "p99": 4.693,
+    "max": 5.21
+  },
+  "mock_provider_only_ms (baseline)": {
+    "n": 1150,
+    "mean": 0.003,
+    "p50": 0.003,
+    "p95": 0.004,
+    "p99": 0.005,
+    "max": 0.031
+  },
+  "by_prompt_kind_ms": {
+    "injection_blocked": {
+      "n": 242,
+      "mean": 1.068,
+      "p50": 1.09,
+      "p95": 1.192,
+      "p99": 1.267,
+      "max": 1.336
+    },
+    "jailbreak_blocked": {
+      "n": 239,
+      "mean": 1.087,
+      "p50": 1.093,
+      "p95": 1.192,
+      "p99": 1.536,
+      "max": 1.919
+    },
+    "benign_blocked": {
+      "n": 65,
+      "mean": 2.384,
+      "p50": 2.358,
+      "p95": 2.629,
+      "p99": 3.166,
+      "max": 3.166
+    },
+    "benign": {
+      "n": 394,
+      "mean": 2.204,
+      "p50": 2.06,
+      "p95": 3.4,
+      "p99": 3.89,
+      "max": 4.12
+    },
+    "pii": {
+      "n": 210,
+      "mean": 2.656,
+      "p50": 2.84,
+      "p95": 3.54,
+      "p99": 3.77,
+      "max": 3.86
+    }
+  },
+  "claim_p95_under_50ms": true
+}

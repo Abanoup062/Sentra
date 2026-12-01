@@ -1,0 +1,15 @@
+{
+  "train_n": 546,
+  "test_n": 116,
+  "test_metrics_at_0.5": {
+    "precision": 1.0,
+    "recall": 0.867,
+    "f1": 0.929,
+    "false_positive_rate": 0.0,
+    "tp": 52,
+    "fp": 0,
+    "fn": 8,
+    "tn": 56
+  },
+  "pr_auc": 0.982
+}
