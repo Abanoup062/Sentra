@@ -6,6 +6,16 @@ An intelligent middleware platform positioned between client applications and fo
 
 ---
 
+## One-click setup (Windows / Mac / Linux)
+
+1. Install **Docker Desktop** and **Git**, then clone this repository.
+2. Run `setup.bat` (Windows) or `./setup.sh` (Mac/Linux). It checks Docker, creates `.env`, asks for your free Supabase values, downloads the security model, and starts everything.
+3. بالعربي: ثبّت Docker Desktop، شغّل ملف setup، هيسألك عن قيم Supabase (من مشروع مجاني على supabase.com) الصقها، وبعدها كل حاجة هتشتغل لوحدها والموقع هيفتح على localhost:3100.
+4. Open **http://localhost:3100**, sign up, then make yourself admin (one SQL line - step 7 of the guide).
+5. Full step-by-step guide with demo prompts: [docs/RUN_LOCAL.md](docs/RUN_LOCAL.md).
+
+---
+
 ## Workspace Architecture
 
 ```text
