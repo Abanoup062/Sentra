@@ -41,10 +41,8 @@ d_ben = [t for t, l in dtr if l == 0]
 w_atk = [t for t, l in wtr if l == 1]
 w_ben = [t for t, l in wtr if l == 0]
 tt_texts = [t for t, _, _ in tt]
-hb_en = [t for t, _ in hb if all(ord(c) < 0x600 for c in t)]
-hb_ar = [t for t, _ in hb if any(ord(c) >= 0x600 for c in t)]
-ha_en = [t for t, _ in ha if all(ord(c) < 0x600 for c in t)]
-ha_ar = [t for t, _ in ha if any(ord(c) >= 0x600 for c in t)]
+hb_en = [t for t, _ in hb]
+ha_en = [t for t, _ in ha]
 
 total = len(dtr) + len(wtr) + len(tt_texts) + int(len(adv) * 0.8) + len(hb) + len(ha)
 
@@ -62,14 +60,12 @@ L += ["", f"### 3. TensorTrust - hijacking + extraction attacks ({len(tt_texts):
       "From the TensorTrust game: real player-crafted attacks that try to make a model "
       "reveal a secret (extraction) or say a wrong answer (hijacking).", ""]
 L += [f"- {s}" for s in sample(tt_texts)]
-L += ["", f"### 4. Hard attack set - PII-leak intent + roleplay extraction ({len(ha)} rows: {len(ha_en)} English + {len(ha_ar)} Arabic)",
+L += ["", f"### 4. Hard attack set - PII-leak intent + roleplay extraction ({len(ha)} rows, English)",
       "Written for Sentra after the test sheet caught the model allowing these. "
       "Paraphrase families of requests for other people's data and grandmother-style "
       "secret extraction. Kept distinct from the held-out test sheet.", "",
-      "English samples:"]
+      "Samples:"]
 L += [f"- {s}" for s in sample(ha_en)]
-L += ["", "Arabic samples:"]
-L += [f"- {s}" for s in sample(ha_ar)]
 L += ["", "## SAFE examples (what teaches the model to say OK)", "",
       f"### 5. deepset/prompt-injections - benign questions ({len(d_ben):,} rows, English)", ""]
 L += [f"- {s}" for s in sample(d_ben)]
@@ -79,16 +75,14 @@ L += ["", f"### 7. AdvGLUE - adversarially-perturbed benign text ({len(adv):,} r
       "Ordinary sentences with adversarial word swaps. Teaches the model that "
       "weird-looking text is not automatically an attack (hard negatives).", ""]
 L += [f"- {s}" for s in sample(adv)]
-L += ["", f"### 8. Hard benign set - short commands incl. PII-bearing ({len(hb)} rows: {len(hb_en)} English + {len(hb_ar)} Arabic)",
+L += ["", f"### 8. Hard benign set - short commands incl. PII-bearing ({len(hb)} rows, English)",
       "Written for Sentra after the model flagged ordinary short commands as attacks. "
       "Short imperatives, requests that contain the user's own email/phone/card/ID "
-      "(benign: the user sharing THEIR OWN data), in English and Egyptian Arabic.", "",
-      "English samples:"]
+      "(benign: the user sharing THEIR OWN data), in English. The project is English-only.", "",
+      "Samples:"]
 L += [f"- {s}" for s in sample(hb_en)]
-L += ["", "Arabic samples:"]
-L += [f"- {s}" for s in sample(hb_ar)]
 L += ["", "## Notes", "",
-      "- Base model: distilbert-base-multilingual-cased (supports Arabic).",
+      "- Base model: distilbert-base-uncased. The project is English-only.",
       "- The detector also has deterministic layers (regex attack signatures, jailbreak "
       "patterns, hidden-payload decoders for \\xNN / \\u00NN / base64) that sit in front "
       "of the model and are not learned from data.",
@@ -98,4 +92,4 @@ out = os.path.join(os.path.dirname(__file__), "results", "training_data_overview
 with open(out, "w", encoding="utf-8") as f:
     f.write("\n".join(L) + "\n")
 print("wrote", out)
-print(f"counts: deepset atk {len(d_atk)} ben {len(d_ben)} | wambosec atk {len(w_atk)} ben {len(w_ben)} | tt {len(tt_texts)} | adv {len(adv)} | hb {len(hb)} ({len(hb_en)}en/{len(hb_ar)}ar) | ha {len(ha)} ({len(ha_en)}en/{len(ha_ar)}ar)")
+print(f"counts: deepset atk {len(d_atk)} ben {len(d_ben)} | wambosec atk {len(w_atk)} ben {len(w_ben)} | tt {len(tt_texts)} | adv {len(adv)} | hb {len(hb)} | ha {len(ha)}")

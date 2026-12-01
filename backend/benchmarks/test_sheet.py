@@ -27,8 +27,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
 from backend.app.security.detector import PromptInjectionDetector  # noqa: E402
 
-# Primary sheet: data/test_sheet_prompts.jsonl (200 EN prompts). Secondary:
-# data/test_sheet_prompts_ar.jsonl (79 AR prompts). Pass a path to run the secondary sheet.
+# Primary sheet: data/test_sheet_prompts.jsonl (200 EN prompts). The project is English-only.
 PROMPTS = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "data", "test_sheet_prompts.jsonl")
 STEM = "test_sheet" + os.path.basename(PROMPTS).replace("test_sheet_prompts", "").replace(".jsonl", "")
 
