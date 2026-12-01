@@ -391,3 +391,58 @@ export async function fetchAttackMap(minutes = 1440): Promise<AttackMapData | nu
     return null;
   }
 }
+
+export interface GuardrailSettings {
+  block_threshold: number;
+  sanitize_threshold: number;
+  cache_threshold: number;
+  pii_action: "sanitize" | "block" | "flag";
+  categories: { pii: boolean; injection: boolean; jailbreak: boolean };
+  rate_limit_per_minute: number;
+  presets: string[];
+}
+
+export interface GuardrailUpdate {
+  preset?: string;
+  block_threshold?: number;
+  sanitize_threshold?: number;
+  pii_action?: string;
+  pii_enabled?: boolean;
+  injection_enabled?: boolean;
+  jailbreak_enabled?: boolean;
+  rate_limit_per_minute?: number;
+}
+
+/** Read live guardrail settings from the backend. */
+export async function fetchGuardrailSettings(): Promise<GuardrailSettings | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/settings`);
+    if (!res.ok) return null;
+    return (await res.json()) as GuardrailSettings;
+  } catch {
+    return null;
+  }
+}
+
+/** Update guardrail settings (admin only: sends the Supabase access token as a Bearer header). */
+export async function updateGuardrailSettings(
+  update: GuardrailUpdate,
+  token: string | null
+): Promise<{ ok: boolean; error?: string; settings?: Record<string, unknown> }> {
+  if (!token) return { ok: false, error: "Not signed in as admin (no access token)." };
+  try {
+    const res = await fetch(`${API_BASE_URL}/settings`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(update),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const d = (data as { detail?: unknown }).detail;
+      return { ok: false, error: typeof d === "string" ? d : `Request failed (${res.status})` };
+    }
+    return { ok: true, settings: (data as { settings?: Record<string, unknown> }).settings };
+  } catch {
+    return { ok: false, error: "Backend unreachable." };
+  }
+}
