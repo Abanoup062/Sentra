@@ -35,6 +35,25 @@ class Settings(BaseSettings):
     # PII handling: sanitize (mask then forward) | block (403) | flag (log only)
     PII_ACTION: str = "sanitize"
 
+    # ── Rate limiting (sliding window; Redis when reachable, else in-memory) ──
+    RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_PER_MINUTE: int = 60
+    RATE_LIMIT_WINDOW_SECONDS: int = 60
+    RATE_LIMIT_USE_REDIS: bool = True
+
+    # ── Semantic cache ───────────────────────────────────────
+    SEMANTIC_CACHE_EMBEDDER: str = "hashing"  # hashing | minilm
+    CACHE_TTL_SECONDS: int = 3600
+    CACHE_MAX_ENTRIES: int = 1000
+
+    # ── Benchmark / test helpers ─────────────────────────────
+    MOCK_LLM: bool = False  # answer instantly from a mock provider (used by benchmarks)
+
+    # ── Per-category guardrail switches (live, persisted by /settings) ──
+    PII_ENABLED: bool = True
+    INJECTION_ENABLED: bool = True
+    JAILBREAK_ENABLED: bool = True
+
     # ── LLM Providers ────────────────────────────────────────
     OPENAI_API_KEY: str = ""
     GEMINI_API_KEY: str = ""
@@ -45,6 +64,10 @@ class Settings(BaseSettings):
     # Stored as a comma-separated string; use the property below in code.
     # e.g. BACKEND_CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
     BACKEND_CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000,http://localhost:3100,http://127.0.0.1:3100"
+
+    @property
+    def enabled_categories(self) -> dict:
+        return {"pii": self.PII_ENABLED, "injection": self.INJECTION_ENABLED, "jailbreak": self.JAILBREAK_ENABLED}
 
     @property
     def cors_origins(self) -> List[str]:
