@@ -27,7 +27,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
 from backend.app.security.detector import PromptInjectionDetector  # noqa: E402
 
-PROMPTS = os.path.join(os.path.dirname(__file__), "data", "test_sheet_prompts.jsonl")
+# Primary sheet: data/test_sheet_prompts.jsonl (200 EN prompts). Secondary:
+# data/test_sheet_prompts_ar.jsonl (79 AR prompts). Pass a path to run the secondary sheet.
+PROMPTS = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "data", "test_sheet_prompts.jsonl")
+STEM = os.path.basename(PROMPTS).replace("_prompts.jsonl", "")
 
 
 async def run_sheet():
@@ -65,7 +68,7 @@ async def run_sheet():
 
     out_dir = os.path.join(os.path.dirname(__file__), "results")
     os.makedirs(out_dir, exist_ok=True)
-    with open(os.path.join(out_dir, "test_sheet_latest.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(out_dir, f"{STEM}_latest.json"), "w", encoding="utf-8") as f:
         json.dump({"summary": summary, "rows": rows}, f, ensure_ascii=False, indent=2)
 
     md = ["# Sentra gateway test sheet (held out, 200 prompts)", "",
@@ -94,7 +97,7 @@ async def run_sheet():
     md += ["", f"## Failures ({len(fails)})", ""]
     md += [f"- [{r['expected']} expected, got {r['action']} @ {r['score']}] ({r['lang']}, {r['category']}) "
            f"{r['text'].replace(chr(0x200b), '<ZWSP>')}" for r in fails] or ["None."]
-    with open(os.path.join(out_dir, "test_sheet_latest.md"), "w", encoding="utf-8") as f:
+    with open(os.path.join(out_dir, f"{STEM}_latest.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(md) + "\n")
 
     print(json.dumps(summary, indent=2))
