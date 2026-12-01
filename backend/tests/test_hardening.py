@@ -13,6 +13,21 @@ from backend.app.optimization.ratelimit import RateLimiter
 client = TestClient(app)
 
 
+import pytest
+from backend.app.optimization import redis_client
+
+
+@pytest.fixture(autouse=True)
+def force_memory_backends():
+    """These tests cover the in-memory fallbacks; Redis is covered by test_redis_live.py."""
+    old = settings.RATE_LIMIT_USE_REDIS
+    settings.RATE_LIMIT_USE_REDIS = False
+    redis_client.reset()
+    yield
+    settings.RATE_LIMIT_USE_REDIS = old
+    redis_client.reset()
+
+
 def run(c):
     return asyncio.run(c)
 
@@ -46,7 +61,7 @@ def test_sanitize_band_forwards_instead_of_403(monkeypatch):
 
 
 def test_rate_limit_429_with_retry_after():
-    rl = RateLimiter(); rl._redis_checked = True
+    rl = RateLimiter()
     res = [run(rl.check("k1", limit=3, window_s=60)) for _ in range(4)]
     assert [x[0] for x in res] == [True, True, True, False]
     assert res[3][2] >= 1
