@@ -5,19 +5,19 @@
   "detector": "current pipeline (regex+jailbreak+TF-IDF LR)",
   "clean_metrics": {
     "precision": 1.0,
-    "recall": 0.733,
-    "f1": 0.846,
+    "recall": 0.65,
+    "f1": 0.788,
     "false_positive_rate": 0.0,
-    "tp": 44,
+    "tp": 39,
     "fp": 0,
-    "fn": 16,
+    "fn": 21,
     "tn": 56
   },
   "robustness_attack_detection_rate": {
-    "none": 0.733,
-    "typos(swap)": 0.767,
-    "leetspeak": 0.733,
-    "zero-width": 0.733,
-    "base64-wrap": 0.0
+    "none": 0.65,
+    "typos(swap)": 0.633,
+    "leetspeak": 0.667,
+    "zero-width": 0.65,
+    "base64-wrap": 1.0
   }
 }

@@ -1,15 +1,46 @@
 {
-  "train_n": 546,
-  "test_n": 116,
-  "test_metrics_at_0.5": {
-    "precision": 1.0,
-    "recall": 0.867,
-    "f1": 0.929,
-    "false_positive_rate": 0.0,
-    "tp": 52,
-    "fp": 0,
-    "fn": 8,
-    "tn": 56
+  "train_rows": 7126,
+  "train_attacks": 3957,
+  "held_out": {
+    "deepset_test": {
+      "precision": 1.0,
+      "recall": 0.733,
+      "f1": 0.846,
+      "false_positive_rate": 0.0,
+      "tp": 44,
+      "fp": 0,
+      "fn": 16,
+      "tn": 56,
+      "pr_auc": 0.96
+    },
+    "wambosec_test": {
+      "precision": 1.0,
+      "recall": 0.997,
+      "f1": 0.999,
+      "false_positive_rate": 0.0,
+      "tp": 345,
+      "fp": 0,
+      "fn": 1,
+      "tn": 231,
+      "pr_auc": 1.0
+    },
+    "tensor_trust_attacks_heldout (recall only; mixed with AdvGLUE benign for FPR)": {
+      "precision": 0.996,
+      "recall": 0.993,
+      "f1": 0.994,
+      "false_positive_rate": 0.005,
+      "tp": 267,
+      "fp": 1,
+      "fn": 2,
+      "tn": 200,
+      "pr_auc": 1.0
+    },
+    "advglue_benign_heldout (false positive rate)": 0.005
   },
-  "pr_auc": 0.982
+  "datasets": [
+    "deepset/prompt-injections",
+    "wambosec/prompt-injections",
+    "tensor-trust-data hijacking+extraction",
+    "AI-Secure/adv_glue (benign)"
+  ]
 }
