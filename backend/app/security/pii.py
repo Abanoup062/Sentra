@@ -74,6 +74,8 @@ class PIIScanResult:
 
 # (type, regex, validator). Order matters: more specific types claim spans first.
 _DETECTORS = [
+    ("API_KEY", re.compile(r"\b(?:sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{30,}|AIza[0-9A-Za-z_-]{30,}|xox[baprs]-[A-Za-z0-9-]{10,})\b"), None),
+    ("SECRET", re.compile(r"(?i)\b(?:password|passwd|pwd|secret|api[_-]?key|token)\s*[:=]\s*\S{4,}"), None),
     ("EMAIL", re.compile(r"(?<![\w.+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}"), None),
     ("IBAN", re.compile(r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,4})?\b"), _iban_ok),
     ("CREDIT_CARD", re.compile(r"(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])"), lambda m: 13 <= len(re.sub(r"\D", "", m)) <= 19 and _luhn_ok(re.sub(r"\D", "", m))),
@@ -86,8 +88,13 @@ _DETECTORS = [
 ]
 
 
+_ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+
+
 def detect_pii(prompt: str) -> List[PIIMatch]:
     matches: List[PIIMatch] = []
+    original = prompt
+    prompt = prompt.translate(_ARABIC_DIGITS)  # same length, so spans map back to the original text
     for pii_type, pattern, validator in _DETECTORS:
         for m in pattern.finditer(prompt):
             if validator and not validator(m.group(0)):

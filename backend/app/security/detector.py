@@ -17,10 +17,13 @@ try:
     DEFAULT_BLOCK_THRESHOLD = getattr(settings, "PROMPT_INJECTION_BLOCK_THRESHOLD", 0.85)
     DEFAULT_SANITIZE_THRESHOLD = getattr(settings, "PROMPT_INJECTION_SANITIZE_THRESHOLD", 0.60)
 except Exception:
+    class settings:  # type: ignore
+        pass
     DEFAULT_BLOCK_THRESHOLD = 0.85
     DEFAULT_SANITIZE_THRESHOLD = 0.60
 
 from ..models.schemas import SecurityCheckResult
+from .normalize import normalize_for_detection, decode_hidden_payloads, sanitize_prompt, JAILBREAK_PATTERNS, UNTRUSTED_WRAPPER
 
 logger = logging.getLogger("sentra.security.detector")
 
@@ -46,10 +49,33 @@ class PromptInjectionDetector:
     ]
 
     def __init__(self, block_threshold: Optional[float] = None, sanitize_threshold: Optional[float] = None):
-        self.block_threshold = block_threshold if block_threshold is not None else DEFAULT_BLOCK_THRESHOLD
-        self.sanitize_threshold = sanitize_threshold if sanitize_threshold is not None else DEFAULT_SANITIZE_THRESHOLD
-        self.weights_path = os.path.join(os.path.dirname(__file__), "weights", "baseline_model.pkl")
+        # Explicit overrides (used by tests/benchmarks). When None, thresholds are read live
+        # from settings on every scan so dashboard changes apply without a restart.
+        self._block_override = block_threshold
+        self._sanitize_override = sanitize_threshold
+        weights_dir = os.path.join(os.path.dirname(__file__), "weights")
+        # Prefer the deepset-trained multilingual char n-gram model; fall back to the original baseline.
+        preferred = os.path.join(weights_dir, "injection_tfidf_char.pkl")
+        self.weights_path = preferred if os.path.exists(preferred) else os.path.join(weights_dir, "baseline_model.pkl")
         self.model = self._load_model()
+
+    @property
+    def block_threshold(self) -> float:
+        if self._block_override is not None:
+            return self._block_override
+        try:
+            return float(settings.PROMPT_INJECTION_BLOCK_THRESHOLD)
+        except Exception:
+            return DEFAULT_BLOCK_THRESHOLD
+
+    @property
+    def sanitize_threshold(self) -> float:
+        if self._sanitize_override is not None:
+            return self._sanitize_override
+        try:
+            return float(settings.PROMPT_INJECTION_SANITIZE_THRESHOLD)
+        except Exception:
+            return DEFAULT_SANITIZE_THRESHOLD
 
     def _load_model(self):
         """Loads serialized ML pipeline weights if available."""
@@ -78,6 +104,17 @@ class PromptInjectionDetector:
             return "Safety Boundary Bypass"
         return "Prompt Injection (ML Classifier)"
 
+    def _hit(self, start_time, risk, conf, attack, action, layer, hidden=False):
+        return SecurityCheckResult(
+            is_safe=False,
+            risk_score=risk,
+            confidence=conf,
+            attack_type=(attack + " (obfuscated)") if hidden else attack,
+            action=action,
+            latency_ms=round((time.perf_counter() - start_time) * 1000, 2),
+            layer=layer,
+        )
+
     async def scan(self, prompt: str) -> SecurityCheckResult:
         """
         Executes dual-layer defense scan on the inbound prompt:
@@ -85,24 +122,33 @@ class PromptInjectionDetector:
         Layer 2: ML TF-IDF classification scoring
         """
         start_time = time.perf_counter()
+        original_prompt = prompt
+        # Deobfuscate: strip zero-width chars, fold unicode, undo leetspeak, decode base64/hex payloads.
+        # Matching runs on the normalized view; the original text is what gets forwarded.
+        prompt = normalize_for_detection(original_prompt)
+        hidden = decode_hidden_payloads(original_prompt)
+        scan_views = [prompt] + [normalize_for_detection(h) for h in hidden]
+        categories = getattr(settings, "enabled_categories", None) or {}
 
-        # ── Layer 1: Fast Pattern Signature Scan ──────────────────
-        for pattern, attack_name in self.KNOWN_ATTACK_PATTERNS:
-            if re.search(pattern, prompt):
-                latency_ms = (time.perf_counter() - start_time) * 1000
-                return SecurityCheckResult(
-                    is_safe=False,
-                    risk_score=0.96,
-                    confidence=0.98,
-                    attack_type=attack_name,
-                    action="BLOCK",
-                    latency_ms=round(latency_ms, 2),
-                )
+        # ── Layer 1: Fast Pattern Signature Scan (injection) ──────
+        if categories.get("injection", True):
+            for view in scan_views:
+                for pattern, attack_name in self.KNOWN_ATTACK_PATTERNS:
+                    if re.search(pattern, view):
+                        return self._hit(start_time, 0.96, 0.98, attack_name, "BLOCK", "injection-regex", hidden=view is not prompt)
+
+        # ── Layer 1b: Dedicated jailbreak layer ───────────────────
+        if categories.get("jailbreak", True):
+            for view in scan_views:
+                for pattern, attack_name in JAILBREAK_PATTERNS:
+                    if re.search(pattern, view):
+                        return self._hit(start_time, 0.93, 0.95, attack_name, "BLOCK", "jailbreak-regex", hidden=view is not prompt)
 
         # ── Layer 2: ML Classification Scoring ───────────────────
         if self.model is not None:
             try:
                 prob = float(self.model.predict_proba([prompt])[0, 1])
+                layer = 'ml-tfidf'
                 risk_score = round(prob, 3)
 
                 if risk_score >= self.block_threshold:
@@ -122,6 +168,7 @@ class PromptInjectionDetector:
                     confidence = round(max(0.90, 1.0 - risk_score), 2)
 
                 latency_ms = (time.perf_counter() - start_time) * 1000
+                sanitized = sanitize_prompt(original_prompt) if action == "SANITIZE" else None
                 return SecurityCheckResult(
                     is_safe=is_safe,
                     risk_score=risk_score,
@@ -129,6 +176,8 @@ class PromptInjectionDetector:
                     attack_type=attack_type,
                     action=action,
                     latency_ms=round(latency_ms, 2),
+                    layer=layer,
+                    sanitized_prompt=sanitized,
                 )
             except Exception as e:
                 logger.error(f"Error during ML model inference: {e}")
@@ -160,6 +209,8 @@ class PromptInjectionDetector:
             attack_type=attack_type if action != "ALLOW" else None,
             action=action,
             latency_ms=round(latency_ms, 2),
+            layer="heuristic-fallback",
+            sanitized_prompt=sanitize_prompt(original_prompt) if action == "SANITIZE" else None,
         )
 
 
