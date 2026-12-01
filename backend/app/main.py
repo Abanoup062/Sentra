@@ -10,10 +10,12 @@ from .api.v1.endpoints.routing import router as routing_router
 from .api.v1.endpoints.api_keys import router as api_keys_router
 from .api.v1.endpoints.profile import router as profile_router
 from .database.session import init_db
+from .core import runtime_settings
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Initialize database tables on startup
+    runtime_settings.load()
     await init_db()
     yield
 
