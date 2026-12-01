@@ -54,6 +54,11 @@ class LLMProviderService:
         provider_lower = provider.lower()
         result: Optional[Tuple[str, Dict[str, int]]] = None
 
+        from ..core.config import settings as _settings
+        if getattr(_settings, "MOCK_LLM", False):
+            completion, tokens, latency_ms = self._simulated_fallback(prompt, provider, model, start)
+            return completion, tokens, round(latency_ms, 2)
+
         try:
             if provider_lower in ("google", "gemini") or "gemini" in model.lower():
                 result = await self._call_google(prompt, model, temperature, max_tokens)
@@ -261,8 +266,8 @@ class LLMProviderService:
             "total_tokens": prompt_tokens + completion_tokens,
         }
 
-        simulated_overhead = 110.0 + (len(prompt) % 40)
-        latency_ms = (time.perf_counter() - start_time) * 1000.0 + simulated_overhead
+        # Real measured time only (no artificial padding), so benchmarks are not distorted.
+        latency_ms = (time.perf_counter() - start_time) * 1000.0
 
         return completion, tokens, latency_ms
 
