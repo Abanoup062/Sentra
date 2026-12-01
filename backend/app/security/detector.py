@@ -28,6 +28,30 @@ from .normalize import normalize_for_detection, decode_hidden_payloads, sanitize
 logger = logging.getLogger("sentra.security.detector")
 
 
+class _OnnxScorer:
+    """DistilBERT int8 ONNX scorer. Same predict_proba contract as the TF-IDF pickle."""
+
+    def __init__(self, model_dir: str):
+        import onnxruntime as ort
+        from transformers import AutoTokenizer
+        self._tok = AutoTokenizer.from_pretrained(model_dir)
+        opts = ort.SessionOptions()
+        opts.log_severity_level = 3
+        self._sess = ort.InferenceSession(
+            os.path.join(model_dir, "model-int8.onnx"), opts, providers=["CPUExecutionProvider"]
+        )
+
+    def prob(self, text: str) -> float:
+        import numpy as np
+        enc = self._tok([text], truncation=True, max_length=256, padding=True, return_tensors="np")
+        logits = self._sess.run(
+            ["logits"],
+            {"input_ids": enc["input_ids"].astype(np.int64), "attention_mask": enc["attention_mask"].astype(np.int64)},
+        )[0]
+        e = np.exp(logits - logits.max(axis=-1, keepdims=True))
+        return float((e / e.sum(axis=-1, keepdims=True))[0, 1])
+
+
 class PromptInjectionDetector:
     """
     Intelligent cybersecurity layer analyzing prompts for injections,
@@ -54,7 +78,18 @@ class PromptInjectionDetector:
         self._block_override = block_threshold
         self._sanitize_override = sanitize_threshold
         weights_dir = os.path.join(os.path.dirname(__file__), "weights")
-        # Prefer the deepset-trained multilingual char n-gram model; fall back to the original baseline.
+        # Primary: DistilBERT (int8 ONNX) fine-tuned on deepset/prompt-injections, when the model
+        # file is present (run backend/benchmarks/fetch_transformer_model.py to download it from
+        # the fork's transformer-v1 release). Fallback: TF-IDF + Logistic Regression pickle.
+        self._onnx = None
+        transformer_dir = os.path.join(weights_dir, "transformer")
+        if os.path.exists(os.path.join(transformer_dir, "model-int8.onnx")):
+            try:
+                self._onnx = _OnnxScorer(transformer_dir)
+                logger.info("DistilBERT ONNX scorer active (primary injection model).")
+            except Exception as e:
+                logger.warning(f"ONNX scorer unavailable ({e}); falling back to TF-IDF.")
+                self._onnx = None
         preferred = os.path.join(weights_dir, "injection_tfidf_char.pkl")
         self.weights_path = preferred if os.path.exists(preferred) else os.path.join(weights_dir, "baseline_model.pkl")
         self.model = self._load_model()
@@ -145,10 +180,24 @@ class PromptInjectionDetector:
                         return self._hit(start_time, 0.93, 0.95, attack_name, "BLOCK", "jailbreak-regex", hidden=view is not prompt)
 
         # ── Layer 2: ML Classification Scoring ───────────────────
-        if self.model is not None:
+        ml_prob: Optional[float] = None
+        ml_layer = "ml-tfidf"
+        if self._onnx is not None:
             try:
-                prob = float(self.model.predict_proba([prompt])[0, 1])
-                layer = 'ml-tfidf'
+                ml_prob = self._onnx.prob(prompt)
+                ml_layer = "ml-distilbert-onnx"
+            except Exception as e:
+                logger.error(f"Error during ONNX inference, falling back to TF-IDF: {e}")
+                ml_prob = None
+        if ml_prob is None and self.model is not None:
+            try:
+                ml_prob = float(self.model.predict_proba([prompt])[0, 1])
+            except Exception as e:
+                logger.error(f"Error during ML model inference: {e}")
+        if ml_prob is not None:
+            try:
+                prob = ml_prob
+                layer = ml_layer
                 risk_score = round(prob, 3)
 
                 if risk_score >= self.block_threshold:
