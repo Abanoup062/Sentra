@@ -294,7 +294,7 @@ export async function fetchSecurityIncidents(): Promise<SecurityEvent[]> {
 
       const actionRaw = String(item.action_taken || item.actionTaken || "BLOCKED").toUpperCase();
       const actionTaken: SecurityEvent["actionTaken"] =
-        actionRaw === "SANITIZED" ? "SANITIZED" : actionRaw === "QUARANTINED" ? "QUARANTINED" : "BLOCKED";
+        actionRaw === "SANITIZED" || actionRaw === "SANITIZE" ? "SANITIZED" : actionRaw === "QUARANTINED" ? "QUARANTINED" : "BLOCKED";
 
       return {
         id: String(item.id || `sec_${idx}`),
@@ -347,6 +347,46 @@ export async function fetchAnalytics(): Promise<AnalyticsSummary | null> {
     const res = await fetch(`${API_BASE_URL}/analytics`);
     if (!res.ok) return null;
     return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+export interface AttackPoint {
+  id: string;
+  created_at: string;
+  attack_type: string;
+  risk_score: number;
+  action: string;
+  client_ip: string | null;
+  lat: number;
+  lon: number;
+  city: string;
+  country: string;
+  simulated: boolean;
+}
+
+export interface AttackMapData {
+  generated_at: string;
+  total: number;
+  points: AttackPoint[];
+  by_country: Array<{ country: string; count: number }>;
+  by_type: Array<{ attack_type: string; count: number }>;
+}
+
+/**
+ * Fetch geolocated security incidents for the live attack map
+ */
+export async function fetchAttackMap(minutes = 1440): Promise<AttackMapData | null> {
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 4000);
+    const res = await fetch(`${API_BASE_URL}/security/attack-map?minutes=${minutes}`, {
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+    if (!res.ok) return null;
+    return (await res.json()) as AttackMapData;
   } catch {
     return null;
   }
