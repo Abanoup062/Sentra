@@ -19,7 +19,7 @@ BASE = os.environ.get(
     "SENTRA_TRANSFORMER_BASE",
     "https://github.com/Abanoup062/Sentra/releases/download/transformer-v1",
 )
-FILES = ["model-int8.onnx", "tokenizer.json", "tokenizer_config.json", "vocab.txt", "special_tokens_map.json"]
+FILES = ["model-int8.onnx", "tokenizer.json", "tokenizer_config.json", "special_tokens_map.json", "added_tokens.json", "vocab.txt"]
 DEST = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "app", "security", "weights", "transformer"))
 
 
@@ -30,13 +30,21 @@ def main():
         path = os.path.join(DEST, f)
         print(f"downloading {url}")
         req = urllib.request.Request(url, headers={"User-Agent": "sentra-fetch"})
-        with urllib.request.urlopen(req, timeout=600) as r, open(path, "wb") as out:
-            while True:
-                chunk = r.read(1 << 20)
-                if not chunk:
-                    break
-                out.write(chunk)
-        print(f"  -> {path} ({os.path.getsize(path) / 1e6:.1f} MB)")
+        try:
+            with urllib.request.urlopen(req, timeout=600) as r, open(path, "wb") as out:
+                while True:
+                    chunk = r.read(1 << 20)
+                    if not chunk:
+                        break
+                    out.write(chunk)
+            print(f"  -> {path} ({os.path.getsize(path) / 1e6:.1f} MB)")
+        except Exception as e:
+            if f in ("added_tokens.json", "vocab.txt"):
+                print(f"  optional file missing on release, skipped: {f} ({e})")
+                if os.path.exists(path):
+                    os.remove(path)
+                continue
+            raise
     print("done. The detector will now use DistilBERT (int8 ONNX) as its primary model.")
 
 
