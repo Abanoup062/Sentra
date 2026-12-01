@@ -4,8 +4,11 @@ from typing import Optional, List
 from fastapi import APIRouter, HTTPException, status, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ....models.schemas import ChatRequest, ChatResponse, TokenUsage, SecurityCheckResult
+from ....models.schemas import ChatRequest, ChatResponse, TokenUsage, SecurityCheckResult, PIIResult
 from ....security.detector import detector
+from ....security.pii import scan_pii
+from ....security.geo import geolocate
+from ....core.config import settings
 from ....gateway.analyzer import analyzer
 from ....routing.engine import router
 from ....optimization.cache import semantic_cache
@@ -38,8 +41,21 @@ async def gateway_chat(
     if raw_request and raw_request.client:
         client_ip = raw_request.client.host
 
+    # Step 0: PII detection. Logs and incident snippets only ever see the masked prompt.
+    pii_scan = scan_pii(req.prompt)
+    pii_action = (settings.PII_ACTION or "sanitize").lower()
+    if pii_action not in ("sanitize", "block", "flag"):
+        pii_action = "sanitize"
+    masked_prompt = pii_scan.sanitized_prompt
+    pii_result = PIIResult(
+        detected=pii_scan.has_pii,
+        types=pii_scan.types,
+        counts=pii_scan.counts,
+        action=pii_action.upper() if pii_scan.has_pii else "ALLOW",
+    )
+
     # Step 1: Request Analyzer
-    analysis = analyzer.analyze(req.prompt)
+    analysis = analyzer.analyze(masked_prompt)
 
     # Step 2: Prompt Injection Detection
     sec_result = await detector.scan(req.prompt)
@@ -56,7 +72,7 @@ async def gateway_chat(
             risk_score=sec_result.risk_score,
             matched_rule="RULE_PROMPT_INJECTION_DEFENSE",
             client_ip=client_ip,
-            malicious_snippet=req.prompt[:250],
+            malicious_snippet=masked_prompt[:250],
             action_taken=action,
             incident_id=f"sec_{uuid.uuid4().hex[:8]}",
         )
@@ -65,7 +81,7 @@ async def gateway_chat(
         prompt_tokens = max(1, len(req.prompt.split()) * 4 // 3)
         await crud.create_request_log(
             db=db,
-            prompt_snippet=req.prompt[:150],
+            prompt_snippet=masked_prompt[:150],
             task_type=analysis.task_type if analysis else "Security Threat",
             selected_model="N/A (Shield Block)",
             provider="security_shield",
@@ -94,6 +110,51 @@ async def gateway_chat(
             },
         )
 
+    # Step 2b: PII policy (after injection scan so attacks are still reported as attacks)
+    if pii_scan.has_pii:
+        pii_label = ", ".join(pii_scan.types)
+        await crud.create_security_incident(
+            db=db,
+            attack_type=f"PII Leak ({pii_label})"[:64],
+            risk_score=0.75,
+            matched_rule="RULE_PII_DETECTION",
+            client_ip=client_ip,
+            malicious_snippet=masked_prompt[:250],
+            action_taken="block" if pii_action == "block" else ("flag" if pii_action == "flag" else "sanitize"),
+            incident_id=f"sec_{uuid.uuid4().hex[:8]}",
+        )
+        if pii_action == "block":
+            await crud.create_request_log(
+                db=db,
+                prompt_snippet=masked_prompt[:150],
+                task_type="PII Policy Block",
+                selected_model="N/A (PII Block)",
+                provider="security_shield",
+                status="BLOCKED",
+                latency_ms=pii_scan.latency_ms,
+                prompt_tokens=analysis.estimated_prompt_tokens,
+                completion_tokens=0,
+                total_tokens=analysis.estimated_prompt_tokens,
+                cost_usd=0.0,
+                cache_hit=False,
+                risk_score=0.75,
+                action_taken="BLOCK",
+                log_id=req_id,
+                user_id=current_user.id if current_user else None,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "error": "PII_DETECTED",
+                    "pii_types": pii_scan.types,
+                    "action": "BLOCK",
+                    "message": "Request contains personal data and was blocked by Sentra PII policy.",
+                },
+            )
+        if pii_action == "sanitize":
+            # Everything downstream (cache, router, LLM provider) only sees the masked prompt.
+            req.prompt = masked_prompt
+
     # Step 3: Semantic Cache Lookup
     cached_entry = await semantic_cache.lookup(req.prompt)
     if cached_entry:
@@ -104,7 +165,7 @@ async def gateway_chat(
         # Persist cached request to audit logs
         await crud.create_request_log(
             db=db,
-            prompt_snippet=req.prompt[:150],
+            prompt_snippet=masked_prompt[:150],
             task_type=analysis.task_type,
             selected_model=f"{cached_entry['model']} (Cached)",
             provider="semantic_cache",
@@ -192,7 +253,7 @@ async def gateway_chat(
     # Persist successful request to database
     await crud.create_request_log(
         db=db,
-        prompt_snippet=req.prompt[:150],
+        prompt_snippet=masked_prompt[:150],
         task_type=analysis.task_type,
         selected_model=model,
         provider=provider,
@@ -220,6 +281,7 @@ async def gateway_chat(
         cached=False,
         security=sec_result,
         analysis=analysis,
+        pii=pii_result,
     )
 
 @api_router.post("/security/scan", response_model=SecurityCheckResult)
@@ -228,6 +290,21 @@ async def scan_prompt(prompt: str):
     Dedicated endpoint to evaluate prompt injection risk without calling LLMs.
     """
     return await detector.scan(prompt)
+
+@api_router.post("/security/pii/scan")
+async def scan_prompt_pii(prompt: str):
+    """
+    Detect PII in a prompt without calling LLMs. Returns types, counts and the masked prompt.
+    """
+    r = scan_pii(prompt)
+    return {
+        "detected": r.has_pii,
+        "types": r.types,
+        "counts": r.counts,
+        "matches": [m.to_dict() for m in r.matches],
+        "sanitized_prompt": r.sanitized_prompt,
+        "latency_ms": r.latency_ms,
+    }
 
 @api_router.get("/requests")
 async def get_requests(
@@ -251,3 +328,48 @@ async def get_security_incidents(
     Retrieve logged prompt injection threats and cybersecurity incidents.
     """
     return await crud.get_security_incidents(db=db, skip=skip, limit=limit)
+
+
+@api_router.get("/security/attack-map")
+async def get_attack_map(
+    minutes: int = 1440,
+    limit: int = 200,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Geolocated security incidents for the live attack map (poll for near real time).
+    """
+    import datetime
+    incidents = await crud.get_security_incidents(db=db, skip=0, limit=max(1, min(limit, 500)))
+    cutoff = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=max(1, minutes))
+    points = []
+    by_country: dict = {}
+    by_type: dict = {}
+    for inc in incidents:
+        try:
+            ts = datetime.datetime.fromisoformat(inc["created_at"])
+            if ts.tzinfo is None:
+                ts = ts.replace(tzinfo=datetime.timezone.utc)
+            if ts < cutoff:
+                continue
+        except Exception:
+            pass
+        geo = await geolocate(inc.get("client_ip") or "")
+        points.append({
+            "id": inc["id"],
+            "created_at": inc["created_at"],
+            "attack_type": inc["attack_type"],
+            "risk_score": inc["risk_score"],
+            "action": inc["action_taken"],
+            "client_ip": inc.get("client_ip"),
+            **geo,
+        })
+        by_country[geo["country"]] = by_country.get(geo["country"], 0) + 1
+        by_type[inc["attack_type"]] = by_type.get(inc["attack_type"], 0) + 1
+    return {
+        "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "total": len(points),
+        "points": points,
+        "by_country": sorted(({"country": k, "count": v} for k, v in by_country.items()), key=lambda x: -x["count"]),
+        "by_type": sorted(({"attack_type": k, "count": v} for k, v in by_type.items()), key=lambda x: -x["count"]),
+    }
