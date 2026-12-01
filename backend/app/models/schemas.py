@@ -17,6 +17,12 @@ class SecurityCheckResult(BaseModel):
     action: str  # ALLOW, BLOCK, SANITIZE
     latency_ms: float
 
+class PIIResult(BaseModel):
+    detected: bool = False
+    types: List[str] = Field(default_factory=list)
+    counts: Dict[str, int] = Field(default_factory=dict)
+    action: str = "ALLOW"  # ALLOW, SANITIZE, BLOCK, FLAG
+
 class AnalysisResult(BaseModel):
     task_type: str
     complexity: str  # Low, Medium, High
@@ -40,3 +46,4 @@ class ChatResponse(BaseModel):
     cached: bool
     security: SecurityCheckResult
     analysis: AnalysisResult
+    pii: Optional[PIIResult] = None
