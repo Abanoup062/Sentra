@@ -19,6 +19,7 @@ export default function LoginPage() {
   const [resendSuccess, setResendSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [hydrationStuck, setHydrationStuck] = useState(false);
   const { session } = useAuth();
 
   // Hydration gate: until React has mounted, a native form submit would just
@@ -26,6 +27,14 @@ export default function LoginPage() {
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  // If hydration never completes (failed chunk load, blocked script), the
+  // button stays pale with no feedback. Say so and offer a reload.
+  useEffect(() => {
+    if (mounted) return;
+    const t = setTimeout(() => setHydrationStuck(true), 6000);
+    return () => clearTimeout(t);
+  }, [mounted]);
 
   // Already authenticated (e.g. a previous sign-out did not fully clear):
   // no reason to show the login form, go straight to the dashboard.
@@ -240,6 +249,15 @@ export default function LoginPage() {
                 <span>Sign in to dashboard</span>
               )}
             </button>
+            {hydrationStuck && !mounted && (
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="mt-2 w-full text-center text-xs font-medium text-[#3382F6] hover:underline"
+              >
+                Page didn't finish loading? Tap to reload
+              </button>
+            )}
           </form>
 
           <p className="mt-6 text-sm text-[#64748B] text-center">
