@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect } from "react";
 import {
+  fetchClassifierMetrics,
+  type ClassifierMetrics,
   ShieldAlert,
   ShieldCheck,
   Lock,
@@ -25,6 +27,7 @@ export default function SecurityPage() {
   const [sanitizeThreshold, setSanitizeThreshold] = useState(60);
   const [securityEvents, setSecurityEvents] = useState<SecurityEvent[]>([]);
   const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
+  const [clf, setClf] = useState<ClassifierMetrics | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isLive, setIsLive] = useState<boolean>(true);
   const [guard, setGuard] = useState<GuardrailSettings | null>(null);
@@ -63,6 +66,7 @@ export default function SecurityPage() {
     Promise.all([fetchSecurityIncidents(), fetchAnalytics()]).then(([data, ana]) => {
       if (isMounted) {
         setSecurityEvents(data);
+      fetchClassifierMetrics().then(setClf);
         if (ana) setAnalytics(ana);
         setIsLive(true);
         setIsLoading(false);
@@ -121,10 +125,10 @@ export default function SecurityPage() {
           />
           <KPICard
             title="Classifier F1 (held-out)"
-            value="0.85"
-            change="0% false pos"
+            value={clf?.available && clf.f1 != null ? String(clf.f1) : "—"}
+            change={clf?.available && clf.false_positive_rate != null ? `${(clf.false_positive_rate * 100).toFixed(1)}% false pos` : "model card not deployed"}
             isPositiveChange={true}
-            timeframe="deepset test, n=116"
+            timeframe={clf?.available && clf.n ? `${clf.dataset ?? "held-out"}, n=${clf.n}` : "fetch model card"}
             icon={Lock}
             iconColor="emerald"
           />
@@ -431,4 +435,4 @@ export default function SecurityPage() {
       </div>
     </AppShell>
   );
-}
+}label: "Safe: Tech Exp
