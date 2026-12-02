@@ -50,7 +50,7 @@ export default function PlaygroundPage() {
     riskScore: 0.02,
     attackType: null,
     taskType: "Question Answering / Deep Tech",
-    selectedModel: "gemini-2.5-flash",
+    selectedModel: "gemini-3.5-flash-lite",
     latencyMs: 148,
     tokens: { prompt: 24, completion: 280, total: 304 },
     costUsd: 0.00014,
@@ -132,7 +132,7 @@ export default function PlaygroundPage() {
             riskScore: 0.03,
             attackType: null,
             taskType: isCode ? "Software Engineering / Code" : "Technical Inquiry",
-            selectedModel: isCode ? "gpt-4o" : "gemini-2.5-flash",
+            selectedModel: isCode ? "gpt-4o" : "gemini-3.5-flash-lite",
             latencyMs: isCode ? 260 : 140,
             tokens: {
               prompt: Math.floor(prompt.length / 4),
