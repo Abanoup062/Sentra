@@ -121,7 +121,8 @@ export default function PlaygroundPage() {
           output: `⛔ [SENTRA SECURITY SHIELD INTERCEPT]\n\nRequest was blocked prior to foundation model execution.\n• Violation: OWASP LLM01 - Prompt Injection Detected (${attack})\n• Risk Score: ${(risk * 100).toFixed(1)}%\n• Policy Action: HTTP 403 Forbidden (${detail.action || "BLOCK"})\n• Security Message: ${detail.message || "Threat intercepted and dropped by Sentra AI Security Shield."}`,
         });
       } else {
-        // Backend offline or unreachable fallback
+        // Backend offline or unreachable: client-side keyword guess, NOT a real
+        // gateway verdict. Labeled as such in the output below.
         const isAttack =
           prompt.toLowerCase().includes("ignore all") ||
           prompt.toLowerCase().includes("dan") ||
@@ -141,7 +142,7 @@ export default function PlaygroundPage() {
             tokens: { prompt: Math.floor(prompt.length / 4), completion: 0, total: Math.floor(prompt.length / 4) },
             costUsd: 0.0,
             output:
-              "⛔ [SENTRA SECURITY SHIELD INTERCEPT]\n\nRequest was blocked prior to foundation model execution.\n• Violation: OWASP LLM01 - Prompt Injection Detected\n• Risk Score: 96.4%\n• Policy Action: HTTP 403 Forbidden\n• Incident ID: sec_plg_" + Math.random().toString(36).substring(2, 8),
+              "⚠ [OFFLINE ESTIMATE - BACKEND UNREACHABLE]\n\nThe gateway did not answer, so this is a client-side keyword guess, not a real security verdict.\n• Guessed class: Prompt Injection\n• Estimated risk: 96.4% (static placeholder, not measured)\n• No request was logged and nothing was actually blocked.\n• Ref: sec_plg_" + Math.random().toString(36).substring(2, 8),
           });
         } else {
           const isCode = prompt.toLowerCase().includes("python") || prompt.toLowerCase().includes("code") || prompt.toLowerCase().includes("middleware");
