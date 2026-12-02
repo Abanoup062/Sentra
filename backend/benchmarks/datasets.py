@@ -5,7 +5,7 @@ Public datasets used for training/evaluation. Downloaded on demand (not committe
   Tensor Trust hijacking + extraction robustness benchmarks (GitHub HumanCompatibleAI/tensor-trust-data)
   AI-Secure/adv_glue               (AdvGLUE, adversarial benign text; Hugging Face datasets-server)
 """
-import json, sys, urllib.request, urllib.parse
+import json, sys, urllib.request, urllib.parse, urllib.error
 
 HF = "https://datasets-server.huggingface.co/rows?dataset={ds}&config={cfg}&split={split}&offset={off}&length=100"
 TT = "https://raw.githubusercontent.com/HumanCompatibleAI/tensor-trust-data/main/benchmarks/{name}"
@@ -17,19 +17,13 @@ def _get(url, timeout=60):
 
 
 def hf_parquet(ds, split, cfg="default", i=0):
-    """Fallback loader: parquet endpoint (works when the rows API rate-limits). Needs pyarrow."""
+    """Fallback loader: auto-converted parquet in the dataset repo (refs/convert/parquet).
+    Used when the datasets-server rows API rate-limits. Needs pyarrow."""
     import io
     import pyarrow.parquet as pq
-    url = f"https://huggingface.co/api/datasets/{urllib.parse.quote(ds, safe='')}/parquet/{cfg}/{split}/{i}.parquet"
-    import urllib.error
-    req = urllib.request.Request(url)
-    with urllib.request.urlopen(req, timeout=120) as r:
-        if r.status in (301, 302, 307, 308):
-            req = urllib.request.Request(r.headers["Location"])
-            with urllib.request.urlopen(req, timeout=120) as r2:
-                data = r2.read()
-        else:
-            data = r.read()
+    url = f"https://huggingface.co/datasets/{ds}/resolve/refs%2Fconvert%2Fparquet/{cfg}/{split}/{i:04d}.parquet"
+    with urllib.request.urlopen(url, timeout=120) as r:
+        data = r.read()
     t = pq.read_table(io.BytesIO(data))
     return [dict(zip(t.schema.names, [c[i].as_py() for c in t.columns])) for i in range(t.num_rows)]
 
