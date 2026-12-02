@@ -31,6 +31,9 @@ interface Provider {
   avg_latency_ms: number;
   success_rate: number;
   has_api_key?: boolean;
+  local_only?: boolean;
+  reachable?: boolean;
+  note?: string;
   api_key_source?: "database" | "env" | "none";
   api_key_masked?: string;
 }
@@ -160,7 +163,7 @@ export default function ProvidersPage() {
   };
 
   const handlePriorityChange = async (prov: Provider, newPriority: number) => {
-    if (!token) return;
+    if (!token || prov.id.startsWith("builtin-")) return;
     setProviders(prev => prev.map(p => p.id === prov.id ? { ...p, priority: newPriority } : p));
     const res = await fetch(`${API_BASE_URL}/providers/${prov.id}`, {
       method: "PATCH",
@@ -184,7 +187,7 @@ export default function ProvidersPage() {
   };
 
   const handleDelete = async (prov: Provider) => {
-    if (!token) return;
+    if (!token || prov.id.startsWith("builtin-")) return;
     if (!confirm(`Remove "${prov.display_name}"? This cannot be undone.`)) return;
     const res = await fetch(`${API_BASE_URL}/providers/${prov.id}`, {
       method: "DELETE",
@@ -308,6 +311,11 @@ export default function ProvidersPage() {
                             </span>
                           </div>
                           <span className="text-[11px] text-[#94A3B8] font-mono mt-0.5 block">{prov.name}</span>
+                          {prov.local_only && (
+                            <span className="text-[10px] text-amber-600 mt-0.5 block leading-snug">
+                              Local only{prov.reachable === false ? " — not reachable from this hosted backend" : ""}: run the backend on your machine with Ollama installed. No API key needed.
+                            </span>
+                          )}
                         </div>
 
                         {/* Priority selector */}
