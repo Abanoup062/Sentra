@@ -24,6 +24,7 @@ ap.add_argument("--model", default="distilbert-base-uncased")
 ap.add_argument("--epochs", type=int, default=2)
 ap.add_argument("--batch-size", type=int, default=32)
 ap.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "results", "transformer"))
+ap.add_argument("--arabic", action="store_true", help="add the Arabic augmentation sets (ar_hard_*.jsonl) to training")
 a = ap.parse_args()
 
 import numpy as np, torch
@@ -31,6 +32,14 @@ from transformers import AutoTokenizer, AutoModelForSequenceClassification
 from sklearn.metrics import average_precision_score
 
 train, held_out = combined_split()
+if a.arabic:
+    from datasets import ar_hard_benign, ar_hard_attack
+    arb = ar_hard_benign()
+    ara = ar_hard_attack()
+    train = train + arb + ara
+    held_out["ar_hard_benign_test"] = arb[-20:]
+    held_out["ar_hard_attack_test"] = ara[-20:]
+    print(f"arabic augmentation: +{len(arb)} benign +{len(ara)} attack")
 print(f"train rows: {len(train)} ({sum(l for _, l in train)} attacks)")
 tok = AutoTokenizer.from_pretrained(a.model)
 model = AutoModelForSequenceClassification.from_pretrained(a.model, num_labels=2)
@@ -72,6 +81,9 @@ res = {"model": a.model, "train_rows": len(train), "epochs": a.epochs,
        "advglue_benign_fpr": eval_rows(held_out["advglue_benign_test"])["false_positive_rate"],
        "hard_benign_fpr": eval_rows(held_out["hard_benign_test"])["false_positive_rate"],
        "hard_attack_recall": eval_rows(held_out["hard_attack_test"])["recall"]}
+if a.arabic:
+    res["ar_hard_benign_fpr"] = eval_rows(held_out["ar_hard_benign_test"])["false_positive_rate"]
+    res["ar_hard_attack_recall"] = eval_rows(held_out["ar_hard_attack_test"])["recall"]
 os.makedirs(a.out, exist_ok=True)
 json.dump(res, open(os.path.join(a.out, "transformer_results.json"), "w"), indent=2)
 model.save_pretrained(a.out); tok.save_pretrained(a.out)
