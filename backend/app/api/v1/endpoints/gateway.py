@@ -254,7 +254,7 @@ async def gateway_chat(
                 top_provider = min(pref_row[0].items(), key=lambda kv: int(kv[1]))[0]
                 provider_default_models = {
                     "openai": "gpt-4o-mini",
-                    "gemini": "gemini-2.5-flash",
+                    "gemini": "gemini-3.5-flash-lite",
                     "anthropic": "claude-3-5-sonnet",
                     "ollama": "llama3-8b-local",
                 }

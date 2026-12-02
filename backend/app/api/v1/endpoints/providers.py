@@ -54,7 +54,7 @@ def _default_model_for_provider(name: str) -> str:
     if "openai" in n:
         return "gpt-4o"
     if "gemini" in n or "google" in n:
-        return "gemini-2.5-flash"
+        return "gemini-3.5-flash-lite"
     if "anthropic" in n or "claude" in n:
         return "claude-3-5-sonnet-20241022"
     if "ollama" in n:
