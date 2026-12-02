@@ -112,7 +112,7 @@ async def get_classifier_metrics():
     the model card (transformer_int8_results.json) published with the model.
     404-free: returns available=False when the card is not deployed."""
     import os, json
-    card = os.path.join(os.path.dirname(__file__), "..", "..", "security", "weights", "transformer", "transformer_int8_results.json")
+    card = os.path.join(os.path.dirname(__file__), "..", "..", "..", "security", "weights", "transformer", "transformer_int8_results.json")
     card = os.path.abspath(card)
     if not os.path.exists(card):
         return {"available": False}
