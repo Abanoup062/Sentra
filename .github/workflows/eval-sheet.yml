@@ -1,0 +1,51 @@
+name: Evaluate held-out sheet on a trained model
+
+# Runs the EN or AR 100+100 held-out sheet against the ONNX model artifact of a
+# completed "Train transformer classifier" run, without publishing a release.
+# Commits the full table back to backend/benchmarks/results/eval_sheet_<lang>.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Train run ID whose transformer-model artifact to evaluate"
+        required: true
+      lang:
+        description: "en or ar"
+        default: "en"
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download model artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: transformer-model
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: model
+      - name: Install dependencies
+        run: pip install onnxruntime numpy transformers
+      - name: Evaluate sheet
+        run: |
+          SHEET=backend/benchmarks/data/test_sheet_prompts.jsonl
+          if [ "${{ inputs.lang }}" = "ar" ]; then SHEET=backend/benchmarks/data/test_sheet_prompts_ar.jsonl; fi
+          python backend/benchmarks/eval_sheet_onnx.py model "$SHEET" 0.85 backend/benchmarks/results/eval_sheet_${{ inputs.lang }}.md
+      - name: Training metrics
+        run: cat model/transformer_results.json
+      - name: Commit table
+        run: |
+          git config user.name "sentra-bench"
+          git config user.email "bench@localhost"
+          git add backend/benchmarks/results/eval_sheet_${{ inputs.lang }}.md
+          git commit -m "eval sheet (${{ inputs.lang }}) on train run ${{ inputs.run_id }}" || echo "no change"
+          git push
