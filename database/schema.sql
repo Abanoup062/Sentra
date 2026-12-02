@@ -295,18 +295,28 @@ CREATE OR REPLACE TRIGGER trg_on_auth_user_created
 -- user_profiles
 ALTER TABLE public.user_profiles ENABLE ROW LEVEL SECURITY;
 
+-- Security-definer helpers. A policy ON user_profiles that sub-queries
+-- user_profiles itself recurses forever (Postgres 42P17 "infinite recursion
+-- detected in policy"), which breaks every PostgREST access to the table.
+-- These functions run as the table owner and bypass RLS, so policies can ask
+-- "am I admin?" / "what is my role?" without touching the table under RLS.
+CREATE OR REPLACE FUNCTION public.is_admin()
+RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path = public STABLE AS
+$$ SELECT EXISTS (SELECT 1 FROM public.user_profiles WHERE id = auth.uid() AND role = 'admin') $$;
+
+CREATE OR REPLACE FUNCTION public.my_role()
+RETURNS text LANGUAGE sql SECURITY DEFINER SET search_path = public STABLE AS
+$$ SELECT role FROM public.user_profiles WHERE id = auth.uid() $$;
+
 CREATE POLICY "Own profile select"
     ON public.user_profiles FOR SELECT USING (auth.uid() = id);
 
 CREATE POLICY "Admin select all profiles"
-    ON public.user_profiles FOR SELECT
-    USING (EXISTS (
-        SELECT 1 FROM public.user_profiles WHERE id = auth.uid() AND role = 'admin'
-    ));
+    ON public.user_profiles FOR SELECT USING (public.is_admin());
 
 CREATE POLICY "Own profile update"
     ON public.user_profiles FOR UPDATE USING (auth.uid() = id)
-    WITH CHECK (role = (SELECT role FROM public.user_profiles WHERE id = auth.uid()));
+    WITH CHECK (role = public.my_role());
 
 -- request_logs
 ALTER TABLE public.request_logs ENABLE ROW LEVEL SECURITY;
