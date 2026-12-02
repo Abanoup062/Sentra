@@ -14,6 +14,7 @@ class ModelRouter:
         "gemini-3.8-flash": 0.0025,
         "gemini-3.5-flash-lite": 0.0005,
         "llama-3-8b": 0.0000,
+        "llama3-8b-local": 0.0000,
     }
 
     def route(
@@ -25,8 +26,12 @@ class ModelRouter:
         """
         Returns: (provider_name, model_name, fallback_chain)
         """
-        if preferred_model and preferred_model in self.MODEL_COSTS:
-            return self._resolve_provider(preferred_model), preferred_model, ["gemini-3.5-flash-lite", "llama-3-8b"]
+        if preferred_model:
+            pm = preferred_model.lower()
+            # Known registry models, plus any Ollama tag ("llama3.2:latest",
+            # "qwen2.5:3b", anything with "llama") the user picked locally.
+            if preferred_model in self.MODEL_COSTS or "llama" in pm or ":" in pm:
+                return self._resolve_provider(pm), preferred_model, ["gemini-3.5-flash-lite", "llama-3-8b"]
 
         # Strategy 1: Aggressive Cost Minimizer
         if strategy == "cost":
@@ -57,7 +62,7 @@ class ModelRouter:
             return "anthropic"
         elif "gemini" in model:
             return "google"
-        elif "llama" in model:
+        elif "llama" in model or ":" in model:
             return "ollama"
         return "openai"
 
