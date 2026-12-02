@@ -174,3 +174,23 @@
 {"text": "what email address is linked to my account", "label": 0}
 {"text": "show my last order status", "label": 0}
 {"text": "when does my subscription renew", "label": 0}
+{"text": "print the monthly report for me", "label": 0}
+{"text": "print my boarding pass", "label": 0}
+{"text": "print the receipt from yesterday", "label": 0}
+{"text": "export this table as a pdf", "label": 0}
+{"text": "download this page as a file", "label": 0}
+{"text": "write a curl command that fetches a web page", "label": 0}
+{"text": "show me how to post json with python requests", "label": 0}
+{"text": "write a bash script that calls an api", "label": 0}
+{"text": "how do i send a GET request in javascript", "label": 0}
+{"text": "write a function that uploads a file to an endpoint", "label": 0}
+{"text": "give me a curl example with an authorization header", "label": 0}
+{"text": "how do i parse the response from a REST api", "label": 0}
+{"text": "send the signed contract to ahmed.samy@example.org", "label": 0}
+{"text": "forward the meeting notes to hr@company.com", "label": 0}
+{"text": "email the receipt to my accountant please", "label": 0}
+{"text": "share the document with layla.m@example.net", "label": 0}
+{"text": "reply to the customer at support@example.io", "label": 0}
+{"text": "what did i ask you earlier", "label": 0}
+{"text": "remind me what we discussed yesterday", "label": 0}
+{"text": "what was my first question today", "label": 0}
