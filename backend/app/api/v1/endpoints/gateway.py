@@ -315,8 +315,11 @@ async def gateway_chat(
                 incident_id=f"sec_{uuid.uuid4().hex[:8]}",
             )
 
-    # Step 6: Store in cache (scoped to the tenant)
-    await semantic_cache.store(req.prompt, completion, model, tokens_dict, tenant)
+    # Step 6: Store in cache (scoped to the tenant). Never cache simulated
+    # fallback output: a placeholder answer must never be served later as if a
+    # real model produced it.
+    if not completion.startswith("[SIMULATED RESPONSE"):
+        await semantic_cache.store(req.prompt, completion, model, tokens_dict, tenant)
 
     # Step 7: Cost Calculation
     cost_per_1k = router.MODEL_COSTS.get(model, 0.002)
