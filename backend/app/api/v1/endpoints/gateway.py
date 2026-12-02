@@ -322,7 +322,7 @@ async def gateway_chat(
         await semantic_cache.store(req.prompt, completion, model, tokens_dict, tenant)
 
     # Step 7: Cost Calculation
-    cost_per_1k = router.MODEL_COSTS.get(model, 0.002)
+    cost_per_1k = 0.0 if provider == "ollama" else router.MODEL_COSTS.get(model, 0.002)
     cost_usd = round((tokens_dict["total_tokens"] / 1000.0) * cost_per_1k, 6)
 
     # Persist successful request to database
