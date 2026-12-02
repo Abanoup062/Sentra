@@ -2,8 +2,6 @@
 
 import React, { useState, useEffect } from "react";
 import {
-  fetchClassifierMetrics,
-  type ClassifierMetrics,
   ShieldAlert,
   ShieldCheck,
   Lock,
@@ -16,7 +14,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { KPICard } from "@/components/ui/KPICard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { SecurityEvent } from "@/lib/mockData";
-import { fetchSecurityIncidents, fetchAnalytics, AnalyticsSummary, fetchGuardrailSettings, updateGuardrailSettings, GuardrailSettings } from "@/lib/api";
+import { fetchSecurityIncidents, fetchAnalytics, AnalyticsSummary, fetchGuardrailSettings, updateGuardrailSettings, GuardrailSettings, fetchClassifierMetrics, ClassifierMetrics } from "@/lib/api";
 import { AdminGuard } from "@/components/ui/AdminGuard";
 import { useAuth } from "@/lib/authContext";
 
@@ -435,4 +433,4 @@ export default function SecurityPage() {
       </div>
     </AppShell>
   );
-}label: "Safe: Tech Exp
+}
