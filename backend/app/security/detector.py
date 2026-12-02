@@ -28,10 +28,10 @@ from .normalize import normalize_for_detection, decode_hidden_payloads, sanitize
 logger = logging.getLogger("sentra.security.detector")
 
 
-def _fetch_transformer_weights(dest: str) -> None:
+def _fetch_transformer_weights(dest: str, base_url: Optional[str] = None) -> None:
     """Download the int8 ONNX model + tokenizer from the fork's transformer-v1 release."""
     import urllib.request
-    base = os.environ.get(
+    base = base_url or os.environ.get(
         "SENTRA_TRANSFORMER_BASE",
         "https://github.com/Abanoup062/Sentra/releases/download/transformer-v1",
     )
@@ -136,6 +136,12 @@ class PromptInjectionDetector:
         # Arabic script when present. The English model stays the default otherwise.
         self._onnx_ar = None
         transformer_ar_dir = os.path.join(weights_dir, "transformer-ar")
+        if not os.path.exists(os.path.join(transformer_ar_dir, "model-int8.onnx")):
+            # Same startup fetch as the English model, from the transformer-ar-v1 release.
+            try:
+                _fetch_transformer_weights(transformer_ar_dir, "https://github.com/Abanoup062/Sentra/releases/download/transformer-ar-v1")
+            except Exception as e:
+                logger.warning(f"Startup Arabic transformer fetch failed ({e}); Arabic prompts use the default model.")
         if os.path.exists(os.path.join(transformer_ar_dir, "model-int8.onnx")):
             try:
                 self._onnx_ar = _OnnxScorer(transformer_ar_dir)
