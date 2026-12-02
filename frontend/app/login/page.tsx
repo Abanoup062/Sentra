@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -18,6 +18,22 @@ export default function LoginPage() {
   const [resendLoading, setResendLoading] = useState(false);
   const [resendSuccess, setResendSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const { session } = useAuth();
+
+  // Hydration gate: until React has mounted, a native form submit would just
+  // reload this page (and, with GET, leak credentials into the URL).
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  // Already authenticated (e.g. a previous sign-out did not fully clear):
+  // no reason to show the login form, go straight to the dashboard.
+  useEffect(() => {
+    if (mounted && session) {
+      router.replace("/");
+    }
+  }, [mounted, session, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,6 +58,7 @@ export default function LoginPage() {
       }
     } else {
       router.push("/");
+      router.refresh();
     }
   };
 
@@ -178,7 +195,7 @@ export default function LoginPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <form onSubmit={handleSubmit} method="post" className="space-y-5">
             <div>
               <label className="block text-sm font-medium text-[#374151] mb-1.5">Email</label>
               <div className="relative">
@@ -211,7 +228,7 @@ export default function LoginPage() {
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || !mounted}
               className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#3382F6] py-2.5 px-4 text-sm font-semibold text-white hover:bg-[#2563EB] disabled:opacity-50 transition-colors shadow-sm cursor-pointer mt-2"
             >
               {loading ? (
