@@ -26,6 +26,30 @@ class LLMProviderService:
 
     def __init__(self):
         self.timeout = 20.0
+        # Short-lived cache for the Ollama /api/tags probe so the fallback
+        # walk and the Providers page do not hammer a local daemon.
+        self._ollama_tags_cache: Tuple[float, str, Optional[list]] = (0.0, "", None)
+
+    async def ollama_installed_models(self, base_url: str) -> Optional[list]:
+        """Names of models installed on the Ollama daemon at base_url.
+        Returns None when the daemon is unreachable (e.g. backend not running
+        on the user's machine). Cached for 30 seconds."""
+        base_url = (base_url or "").rstrip("/")
+        now = time.time()
+        cached_at, cached_base, cached_models = self._ollama_tags_cache
+        if cached_base == base_url and now - cached_at < 30.0:
+            return cached_models
+        models: Optional[list] = None
+        try:
+            async with httpx.AsyncClient(timeout=3.0) as client:
+                resp = await client.get(f"{base_url}/api/tags")
+                resp.raise_for_status()
+                data = resp.json()
+                models = [m.get("name", "") for m in data.get("models", []) if m.get("name")]
+        except Exception:
+            models = None
+        self._ollama_tags_cache = (now, base_url, models)
+        return models
 
     async def _resolve_provider_config(self, provider_name: str) -> Tuple[str, Optional[str], Optional[str]]:
         """Return (api_key, base_url, default_model) from DB (decrypted) or fallback."""
@@ -205,7 +229,13 @@ class LLMProviderService:
             return bool((db_key or settings.ANTHROPIC_API_KEY).strip())
         if n == "ollama":
             _, db_url, _ = await self._resolve_provider_config("ollama")
-            return bool(db_url or settings.OLLAMA_BASE_URL)
+            base_url = db_url or settings.OLLAMA_BASE_URL
+            if not base_url:
+                return False
+            # Ollama needs no key, but it is only "available" when the daemon
+            # actually answers - on hosted deployments (e.g. Railway)
+            # localhost:11434 does not exist, and the fallback chain must skip it.
+            return (await self.ollama_installed_models(base_url)) is not None
         default_url, _, env_var = OPENAI_COMPATIBLE_PROVIDERS.get(n, (None, None, ""))
         db_key, db_url, _ = await self._resolve_provider_config(n)
         env_key = getattr(settings, env_var, "") if env_var else ""
@@ -273,8 +303,25 @@ class LLMProviderService:
         base_url = (db_url or settings.OLLAMA_BASE_URL).rstrip("/")
         url = f"{base_url}/api/chat"
 
-        resolved_default = db_model or "llama3"
-        ollama_model = model if (model and model != "default" and ("llama" in model or model == db_model)) else resolved_default
+        installed = await self.ollama_installed_models(base_url)
+        if installed is None:
+            # Daemon unreachable: fall back to the next provider / simulated
+            # output instead of hanging on a dead localhost port.
+            return None
+
+        requested = model if (model and model != "default") else ""
+        if requested and requested in installed:
+            ollama_model = requested
+        elif db_model and db_model in installed:
+            ollama_model = db_model
+        elif installed:
+            # Router placeholders like "llama3-8b-local" rarely match a pulled
+            # tag exactly - use the first model the user actually installed.
+            ollama_model = installed[0]
+        else:
+            # Ollama is up but has no models pulled yet.
+            return None
+
         payload = {
             "model": ollama_model,
             "messages": [{"role": "user", "content": prompt}],
@@ -285,7 +332,7 @@ class LLMProviderService:
             },
         }
 
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with httpx.AsyncClient(timeout=120.0) as client:
             resp = await client.post(url, json=payload)
             resp.raise_for_status()
             data = resp.json()
