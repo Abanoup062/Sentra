@@ -28,6 +28,11 @@ from .normalize import normalize_for_detection, decode_hidden_payloads, sanitize
 logger = logging.getLogger("sentra.security.detector")
 
 
+def _contains_arabic(text: str) -> bool:
+    """True when the prompt contains Arabic-script characters."""
+    return any("\u0600" <= ch <= "\u06ff" or "\u0750" <= ch <= "\u077f" or "\ufb50" <= ch <= "\ufeff" for ch in text)
+
+
 class _OnnxScorer:
     """DistilBERT int8 ONNX scorer. Same predict_proba contract as the TF-IDF pickle."""
 
@@ -90,6 +95,17 @@ class PromptInjectionDetector:
             except Exception as e:
                 logger.warning(f"ONNX scorer unavailable ({e}); falling back to TF-IDF.")
                 self._onnx = None
+        # Arabic-capable model (release transformer-ar-v1): used for prompts containing
+        # Arabic script when present. The English model stays the default otherwise.
+        self._onnx_ar = None
+        transformer_ar_dir = os.path.join(weights_dir, "transformer-ar")
+        if os.path.exists(os.path.join(transformer_ar_dir, "model-int8.onnx")):
+            try:
+                self._onnx_ar = _OnnxScorer(transformer_ar_dir)
+                logger.info("Arabic ONNX scorer active (weights/transformer-ar).")
+            except Exception as e:
+                logger.warning(f"Arabic ONNX scorer unavailable ({e}); Arabic prompts use the default model.")
+                self._onnx_ar = None
         preferred = os.path.join(weights_dir, "injection_tfidf_char.pkl")
         self.weights_path = preferred if os.path.exists(preferred) else os.path.join(weights_dir, "baseline_model.pkl")
         self.model = self._load_model()
@@ -182,10 +198,15 @@ class PromptInjectionDetector:
         # ── Layer 2: ML Classification Scoring ───────────────────
         ml_prob: Optional[float] = None
         ml_layer = "ml-tfidf"
-        if self._onnx is not None:
+        scorer = self._onnx
+        scorer_layer = "ml-distilbert-onnx"
+        if self._onnx_ar is not None and _contains_arabic(prompt):
+            scorer = self._onnx_ar
+            scorer_layer = "ml-arabert-onnx"
+        if scorer is not None:
             try:
-                ml_prob = self._onnx.prob(prompt)
-                ml_layer = "ml-distilbert-onnx"
+                ml_prob = scorer.prob(prompt)
+                ml_layer = scorer_layer
             except Exception as e:
                 logger.error(f"Error during ONNX inference, falling back to TF-IDF: {e}")
                 ml_prob = None
