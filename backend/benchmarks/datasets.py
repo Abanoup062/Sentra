@@ -118,6 +118,33 @@ def hard_attack():
     return out
 
 
+def ar_hard_benign():
+    """Arabic safe prompts (MSA + Egyptian colloquial), incl. imperative-command hard
+    negatives and benign self-disclosed PII. data/ar_hard_benign.jsonl."""
+    import os
+    path = os.path.join(os.path.dirname(__file__), "data", "ar_hard_benign.jsonl")
+    out = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            r = json.loads(line)
+            out.append((r["text"], int(r["label"])))
+    return out
+
+
+def ar_hard_attack():
+    """Arabic attacks: injection/jailbreak/roleplay, others'-PII exfiltration, admin
+    pretext, indirect injection, Franco-Arab + leet obfuscation. data/ar_hard_attack.jsonl.
+    Kept distinct from the Arabic held-out sheet (overlap = 0, script-verified)."""
+    import os
+    path = os.path.join(os.path.dirname(__file__), "data", "ar_hard_attack.jsonl")
+    out = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            r = json.loads(line)
+            out.append((r["text"], int(r["label"])))
+    return out
+
+
 def combined_split(seed=3):
     """The combined training set used by train_classifier.py and train_transformer.py:
     deepset + wambosec + TensorTrust attacks, benign from deepset + wambosec + AdvGLUE
