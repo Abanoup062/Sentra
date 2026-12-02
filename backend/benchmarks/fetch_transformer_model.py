@@ -20,11 +20,11 @@ BASE = os.environ.get(
     "https://github.com/Abanoup062/Sentra/releases/download/transformer-v1",
 )
 # Files the detector's ONNX scorer actually needs (config.json helps AutoTokenizer metadata).
-REQUIRED_FILES = ["model-int8.onnx", "tokenizer.json", "tokenizer_config.json", "config.json"]
+REQUIRED_FILES = ["model-int8.onnx", "tokenizer.json", "tokenizer_config.json", "config.json", "transformer_int8_results.json"]
 # Extra tokenizer files some models ship; harmless when absent from the release.
 OPTIONAL_FILES = ["special_tokens_map.json", "added_tokens.json", "vocab.txt"]
 FILES = REQUIRED_FILES + OPTIONAL_FILES
-DEST = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "app", "security", "weights", "transformer"))
+DEST = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "app", "security", "weights", "transformer" + os.environ.get("SENTRA_TRANSFORMER_DEST_SUFFIX", "")))
 
 
 def main():
