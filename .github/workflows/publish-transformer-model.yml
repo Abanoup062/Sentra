@@ -11,6 +11,9 @@ on:
       run_id:
         description: "Actions run id of the training run whose artifact to publish"
         default: "46734116456"
+      tag:
+        description: "Release tag to publish under (transformer-v1 for English, transformer-ar-v1 for Arabic)"
+        default: "transformer-v1"
 
 permissions:
   contents: write
@@ -44,10 +47,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           ls -la model/
-          gh release delete transformer-v1 --yes 2>/dev/null || true
+          gh release delete "${{ inputs.tag }}" --yes 2>/dev/null || true
           ASSETS=$(ls model/* | grep -v -E 'model\.onnx$|model\.onnx\.data$|model\.safetensors$|training_args\.bin$')
           echo "uploading: $ASSETS"
-          gh release create transformer-v1 \
-            --title "Transformer injection classifier v1" \
+          gh release create "${{ inputs.tag }}" \
+            --title "Transformer injection classifier (${{ inputs.tag }})" \
             --notes "DistilBERT fine-tuned on deepset/prompt-injections (2 epochs, CPU). model-int8.onnx is the dynamic-int8-quantized model the detector loads; transformer_int8_results.json holds its held-out metrics. Download with backend/benchmarks/fetch_transformer_model.py" \
             $ASSETS
