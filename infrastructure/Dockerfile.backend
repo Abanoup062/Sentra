@@ -12,6 +12,13 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
+# Download the fine-tuned transformer (int8 ONNX) injection classifier from the
+# fork's transformer-v1 release so the detector uses it as its primary model.
+# Without this the detector silently falls back to the weaker TF-IDF pickle.
+RUN python benchmarks/fetch_transformer_model.py \
+    && SENTRA_TRANSFORMER_BASE="https://github.com/Abanoup062/Sentra/releases/download/transformer-ar-v1" \
+       SENTRA_TRANSFORMER_DEST_SUFFIX="-ar" python benchmarks/fetch_transformer_model.py || true
+
 ENV PYTHONPATH=/app
 
 EXPOSE 8000
