@@ -186,6 +186,28 @@ class LLMProviderService:
             return completion, tokens
 
 
+
+    async def provider_available(self, provider_name: str) -> bool:
+        """True when the provider has a usable key/endpoint (DB config first, then env).
+        Used by the gateway to skip keyless providers before falling back to simulation."""
+        n = (provider_name or "").lower()
+        if n in ("google", "gemini"):
+            db_key, _, _ = await self._resolve_provider_config("gemini")
+            return bool((db_key or settings.GEMINI_API_KEY).strip())
+        if n == "openai":
+            db_key, _, _ = await self._resolve_provider_config("openai")
+            return bool((db_key or settings.OPENAI_API_KEY).strip())
+        if n == "anthropic":
+            db_key, _, _ = await self._resolve_provider_config("anthropic")
+            return bool((db_key or settings.ANTHROPIC_API_KEY).strip())
+        if n == "ollama":
+            _, db_url, _ = await self._resolve_provider_config("ollama")
+            return bool(db_url or settings.OLLAMA_BASE_URL)
+        default_url, _, env_var = OPENAI_COMPATIBLE_PROVIDERS.get(n, (None, None, ""))
+        db_key, db_url, _ = await self._resolve_provider_config(n)
+        env_key = getattr(settings, env_var, "") if env_var else ""
+        return bool(((db_key or env_key or "").strip()) and (db_url or default_url))
+
     async def _call_openai_compatible(
         self, provider_name: str, prompt: str, model: str, temperature: float, max_tokens: int
     ) -> Optional[Tuple[str, Dict[str, int]]]:
@@ -324,10 +346,11 @@ class LLMProviderService:
             clean_snippet += "..."
 
         completion = (
-            f"Sentra AI Gateway successfully processed your request via {provider.upper()} ({model}).\n\n"
-            f"Query context: \"{clean_snippet}\"\n"
-            f"Execution details: Zero prompt injection threats detected, multi-objective SLA compliance verified, "
-            f"and execution telemetry logged."
+            f"[SIMULATED RESPONSE - no live LLM provider answered for {provider.upper()} ({model}). "
+            f"Add an API key for this provider on the Providers page or in .env to get real model output.]\n\n"
+            f"The Sentra pipeline itself worked: the prompt passed the security scan and routing selected "
+            f"{provider.upper()} ({model}), but the provider call did not complete.\n\n"
+            f"Query context: \"{clean_snippet}\""
         )
 
         prompt_tokens = max(1, len(prompt.split()) * 4 // 3)
