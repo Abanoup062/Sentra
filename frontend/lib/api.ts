@@ -342,6 +342,27 @@ export interface AnalyticsSummary {
   }>;
 }
 
+export interface ClassifierMetrics {
+  available: boolean;
+  model?: string;
+  dataset?: string;
+  n?: number;
+  precision?: number;
+  recall?: number;
+  f1?: number;
+  false_positive_rate?: number;
+}
+
+export async function fetchClassifierMetrics(): Promise<ClassifierMetrics | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/analytics/classifier`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchAnalytics(): Promise<AnalyticsSummary | null> {
   try {
     const res = await fetch(`${API_BASE_URL}/analytics`);
