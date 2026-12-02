@@ -67,8 +67,17 @@ def test_rate_limit_429_with_retry_after():
     assert res[3][2] >= 1
 
 
-def test_gateway_returns_429():
+def test_gateway_returns_429(monkeypatch):
+    # Rate limiting, not the security layer, is under test: stub the detector to
+    # ALLOW so the result does not depend on which model weights are present.
+    from backend.app.models.schemas import SecurityCheckResult
     from backend.app.optimization.ratelimit import rate_limiter
+
+    async def _allow(prompt):
+        return SecurityCheckResult(is_safe=True, risk_score=0.0, confidence=0.99,
+                                   attack_type=None, action="ALLOW", latency_ms=1.0, layer="stub")
+    monkeypatch.setattr(detector, "scan", _allow)
+
     settings.RATE_LIMIT_ENABLED = True
     old = settings.RATE_LIMIT_PER_MINUTE
     settings.RATE_LIMIT_PER_MINUTE = 2
