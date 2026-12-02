@@ -69,9 +69,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     if (accessToken) {
       try {
-        const res = await fetch(`${API_BASE_URL}/profile`, {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        });
+        // Hard timeout: a hanging profile call must never leave the login
+        // button in its loading state forever; fall back to a basic profile.
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 12000);
+        let res: Response;
+        try {
+          res = await fetch(`${API_BASE_URL}/profile`, {
+            headers: { Authorization: `Bearer ${accessToken}` },
+            signal: ctrl.signal,
+          });
+        } finally {
+          clearTimeout(timer);
+        }
         if (res.ok) {
           const data = await res.json();
           setProfile({
