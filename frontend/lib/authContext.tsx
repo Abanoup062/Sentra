@@ -264,14 +264,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setLoading(true);
     try {
       await supabase.auth.signOut();
+    } catch (err) {
+      // Server-side sign out can fail (expired token, network). Force a local
+      // sign out so no stale session survives in storage.
+      console.error("Sign out error, forcing local cleanup:", err);
+      try {
+        await supabase.auth.signOut({ scope: "local" });
+      } catch (localErr) {
+        console.error("Local sign out error:", localErr);
+      }
+    } finally {
+      // Always clear cookie + React state, whatever happened above.
       syncCookie(null);
       setSession(null);
       setUser(null);
       setProfile(null);
-    } catch (err) {
-      console.error("Sign out error:", err);
-    } finally {
       setLoading(false);
+      // Full navigation: guarantees the protected page, cached RSC payloads,
+      // and any half-mounted state are all gone after logout.
+      if (typeof window !== "undefined") {
+        window.location.assign("/login");
+      }
     }
   }, []);
 
