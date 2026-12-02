@@ -15,6 +15,9 @@ on:
       epochs:
         description: "Epochs"
         default: "2"
+      arabic:
+        description: "Train the Arabic model (adds AR data, AR held-out metrics)"
+        default: "false"
 
 jobs:
   train:
@@ -34,7 +37,8 @@ jobs:
           python backend/benchmarks/train_transformer.py \
             --model "${{ inputs.model }}" \
             --epochs "${{ inputs.epochs }}" \
-            --out backend/benchmarks/results/transformer
+            --out backend/benchmarks/results/transformer \
+            ${{ inputs.arabic == 'true' && '--arabic' || '' }}
       - uses: actions/upload-artifact@v4
         with:
           name: transformer-model
