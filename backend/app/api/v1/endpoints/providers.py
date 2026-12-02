@@ -115,11 +115,51 @@ async def list_providers(db: AsyncSession = Depends(get_db)):
                     "api_key_masked": masked,
                     "default_model": r[10] or _default_model_for_provider(r[1]),
                 })
+            # Always offer Ollama: it needs no API key, so it exists as a
+            # synthetic row even when nobody added it in the DB.
+            if not any((r.get("name") or "").lower() == "ollama" for r in out):
+                ollama_url = settings.OLLAMA_BASE_URL
+                installed = await llm_service.ollama_installed_models(ollama_url)
+                out.append({
+                    "id": "builtin-ollama",
+                    "name": "ollama",
+                    "display_name": "Ollama (local, free)",
+                    "base_url": ollama_url,
+                    "is_active": True,
+                    "priority": 99,
+                    "cost_per_1k_tokens": 0.0,
+                    "avg_latency_ms": 0.0,
+                    "success_rate": 1.0,
+                    "has_api_key": True,
+                    "api_key_source": "not_required",
+                    "api_key_masked": "no key needed",
+                    "default_model": (installed[0] if installed else "llama3"),
+                    "local_only": True,
+                    "reachable": installed is not None,
+                    "note": "Runs on your machine only: reachable when you run the backend locally with Ollama installed. Hosted deployments (e.g. Railway) cannot reach it.",
+                })
             return out
     except Exception:
         pass
 
     return []
+
+
+@router.get("/ollama/models")
+async def ollama_models():
+    """List models installed on the local Ollama daemon (no key required).
+    Reachable only when the backend runs on the same machine as Ollama."""
+    _, db_url, _ = await llm_service._resolve_provider_config("ollama")
+    base_url = db_url or settings.OLLAMA_BASE_URL
+    installed = await llm_service.ollama_installed_models(base_url)
+    if installed is None:
+        return {
+            "reachable": False,
+            "base_url": base_url,
+            "models": [],
+            "note": "Ollama is not reachable from this backend. Run the backend on your own machine with Ollama installed (ollama pull llama3.2), then pick the model here.",
+        }
+    return {"reachable": True, "base_url": base_url, "models": installed, "note": ""}
 
 
 @router.patch("/{provider_id}")
@@ -245,12 +285,37 @@ async def ping_provider(name: str):
     """Test live connectivity and latency for a given provider."""
     start = time.perf_counter()
     try:
+        if name.lower() == "ollama":
+            _, db_url, _ = await llm_service._resolve_provider_config("ollama")
+            base_url = db_url or settings.OLLAMA_BASE_URL
+            installed = await llm_service.ollama_installed_models(base_url)
+            lat = round((time.perf_counter() - start) * 1000, 2)
+            if installed is None:
+                return {
+                    "provider": name,
+                    "status": "degraded",
+                    "latency_ms": lat,
+                    "error": f"Ollama unreachable at {base_url}. It works only when the backend runs on the same machine as Ollama.",
+                }
+            return {
+                "provider": name,
+                "status": "healthy" if installed else "degraded",
+                "latency_ms": lat,
+                "sample_response": f"{len(installed)} local model(s): {', '.join(installed[:5])}" if installed else "Ollama is running but no models are pulled yet (ollama pull llama3.2).",
+            }
         comp, tokens, lat = await llm_service.execute(
             prompt="Sentra ping probe",
             provider=name,
             model="default",
             max_tokens=10,
         )
+        if comp.startswith("[SIMULATED RESPONSE"):
+            return {
+                "provider": name,
+                "status": "degraded",
+                "latency_ms": round(lat, 2),
+                "error": "No live answer from this provider (missing/invalid key or unreachable).",
+            }
         return {
             "provider": name,
             "status": "healthy",
@@ -262,5 +327,5 @@ async def ping_provider(name: str):
             "provider": name,
             "status": "degraded",
             "latency_ms": round((time.perf_counter() - start) * 1000, 2),
-            "error": str(e),
+            "error": str(e).split(" for url")[0],
         }
