@@ -20,64 +20,89 @@ interface PipelineStep {
   stat: string;
 }
 
-const pipelineSteps: PipelineStep[] = [
-  {
-    id: "ingress",
-    name: "API Ingress",
-    tag: "v1/chat",
-    desc: "Authentication, rate limiting, and request schema parsing.",
-    icon: Search,
-    status: "healthy",
-    stat: "1,240 req/min",
-  },
-  {
-    id: "analyzer",
-    name: "Request Analyzer",
-    tag: "Intent & Task",
-    desc: "Extracts prompt characteristics, task domain, and context length.",
-    icon: Sparkles,
-    status: "healthy",
-    stat: "2.1ms avg",
-  },
-  {
-    id: "security",
-    name: "Prompt Injection Shield",
-    tag: "ML Classifier",
-    desc: "Evaluates risk against jailbreaks, direct injections, and system prompt leaks.",
-    icon: ShieldCheck,
-    status: "healthy",
-    stat: "99.4% accuracy",
-  },
-  {
-    id: "cache",
-    name: "Semantic Cache",
-    tag: "Vector Index",
-    desc: "Checks embedding distance for cached responses (threshold: 0.92 cosine).",
-    icon: Database,
-    status: "active",
-    stat: "38.2% hit rate",
-  },
-  {
-    id: "router",
-    name: "Model Router",
-    tag: "Multi-Objective",
-    desc: "Balances cost, SLA latency, and required capability with dynamic fallback.",
-    icon: Cpu,
-    status: "healthy",
-    stat: "4 providers",
-  },
-  {
-    id: "evaluator",
-    name: "Response Evaluator",
-    tag: "Quality & Cost",
-    desc: "Calculates token usage, exact cost, latency, and quality verification.",
-    icon: CheckCircle2,
-    status: "healthy",
-    stat: "100% verified",
-  },
-];
+function buildSteps(stats: PipelineStats): PipelineStep[] {
+  return [
+    {
+      id: "ingress",
+      name: "API Ingress",
+      tag: "v1/chat",
+      desc: "Authentication, rate limiting, and request schema parsing.",
+      icon: Search,
+      status: "healthy",
+      stat: "rate limit 60/min",
+    },
+    {
+      id: "analyzer",
+      name: "Request Analyzer",
+      tag: "Intent & Task",
+      desc: "Extracts prompt characteristics, task domain, and context length.",
+      icon: Sparkles,
+      status: "healthy",
+      stat: "heuristic, no LLM",
+    },
+    {
+      id: "security",
+      name: "Prompt Injection Shield",
+      tag: "ML Classifier",
+      desc: "Evaluates risk against jailbreaks, direct injections, and system prompt leaks.",
+      icon: ShieldCheck,
+      status: "healthy",
+      stat: stats.classifierStat,
+    },
+    {
+      id: "cache",
+      name: "Semantic Cache",
+      tag: "Vector Index",
+      desc: "Checks embedding distance for cached responses (threshold: 0.92 cosine).",
+      icon: Database,
+      status: "active",
+      stat: stats.cacheStat,
+    },
+    {
+      id: "router",
+      name: "Model Router",
+      tag: "Multi-Objective",
+      desc: "Balances cost, SLA latency, and required capability with dynamic fallback.",
+      icon: Cpu,
+      status: "healthy",
+      stat: stats.routerStat,
+    },
+    {
+      id: "evaluator",
+      name: "Response Evaluator",
+      tag: "Quality & Cost",
+      desc: "Calculates token usage, exact cost, latency, and quality verification.",
+      icon: CheckCircle2,
+      status: "healthy",
+      stat: stats.evaluatorStat,
+    },
+  ];
+}
 
-export function RequestFlowVisualizer() {
+interface PipelineStats {
+  classifierStat: string;
+  cacheStat: string;
+  routerStat: string;
+  evaluatorStat: string;
+}
+
+const defaultStats: PipelineStats = {
+  classifierStat: "metrics unavailable",
+  cacheStat: "hit rate unavailable",
+  routerStat: "providers unavailable",
+  evaluatorStat: "telemetry unavailable",
+};
+
+
+export function RequestFlowVisualizer({
+  stats,
+  p50LatencyMs,
+}: {
+  stats?: Partial<PipelineStats>;
+  p50LatencyMs?: number;
+}) {
+  const merged = { ...defaultStats, ...(stats ?? {}) };
+  const pipelineSteps = buildSteps(merged);
   const [selectedStep, setSelectedStep] = useState<PipelineStep>(pipelineSteps[2]);
 
   return (
@@ -103,7 +128,7 @@ export function RequestFlowVisualizer() {
           </span>
           <span className="text-[#CBD5E1]">|</span>
           <span className="font-mono text-[11px] text-[#0F172A] bg-[#F8FAFC] px-2 py-1 rounded border border-[#E4E7EB]">
-            P95: 142ms
+            P50: {p50LatencyMs != null ? `${Math.round(p50LatencyMs)}ms` : "—"}
           </span>
         </div>
       </div>
