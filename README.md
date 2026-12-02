@@ -16,6 +16,17 @@ An intelligent middleware platform positioned between client applications and fo
 
 ---
 
+## Free local inference with Ollama (no API key)
+
+Sentra can route prompts to [Ollama](https://ollama.com) models running on your own machine. It costs nothing and needs no API key.
+
+1. Install Ollama from <https://ollama.com/download> and start it.
+2. Pull a small model, for example: `ollama pull llama3.2` (or `qwen2.5:3b`).
+3. Run the Sentra **backend on the same machine** (see Getting Started). The backend talks to Ollama at `OLLAMA_BASE_URL` (default `http://localhost:11434`).
+4. In the Gateway Playground, pick your model under "Ollama (local, free)", or set Ollama as your top provider priority on the Providers page to let the router use it.
+
+Important: this works **only when the backend runs locally**. The hosted Railway backend cannot reach `localhost:11434` on your computer — there Ollama simply shows as unreachable and the router falls back to the next configured provider. The Providers page shows live reachability, and `GET /api/v1/providers/ollama/models` lists the models installed on the machine running the backend.
+
 ## Workspace Architecture
 
 ```text
