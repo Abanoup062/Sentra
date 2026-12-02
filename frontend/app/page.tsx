@@ -22,6 +22,8 @@ import {
   API_BASE_URL,
   AnalyticsSummary,
   fetchAnalytics,
+  fetchClassifierMetrics,
+  type ClassifierMetrics,
   fetchGatewayRequests,
   fetchSecurityIncidents,
 } from "@/lib/api";
@@ -43,6 +45,7 @@ export default function OverviewPage() {
   const { profile, loading: authLoading } = useAuth();
   const isAdmin = profile?.role === "admin";
   const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
+  const [clf, setClf] = useState<ClassifierMetrics | null>(null);
   const [providers, setProviders] = useState<LiveProvider[]>([]);
   const [requests, setRequests] = useState<GatewayRequest[]>([]);
   const [incidents, setIncidents] = useState<SecurityEvent[]>([]);
@@ -51,6 +54,7 @@ export default function OverviewPage() {
   const loadAll = async () => {
     setLoading(true);
     try {
+      fetchClassifierMetrics().then((c) => c && setClf(c));
       const [ana, provRes, reqs, secs] = await Promise.all([
         fetchAnalytics(),
         fetch(`${API_BASE_URL}/providers`).then((r) => (r.ok ? r.json() : [])).catch(() => []),
@@ -140,7 +144,15 @@ export default function OverviewPage() {
         </div>
 
         {/* Live Architecture Pipeline Visualizer */}
-        <RequestFlowVisualizer />
+        <RequestFlowVisualizer
+          p50LatencyMs={analytics?.kpis.p50_latency_ms}
+          stats={{
+            classifierStat: clf?.available && clf.f1 != null ? `F1 ${clf.f1} (held-out)` : "metrics unavailable",
+            cacheStat: analytics ? `${analytics.kpis.cache_hit_rate_pct}% hit rate` : "hit rate unavailable",
+            routerStat: providers.length ? `${providers.length} providers` : "providers unavailable",
+            evaluatorStat: analytics ? `${analytics.kpis.total_tokens.toLocaleString()} tokens logged` : "telemetry unavailable",
+          }}
+        />
 
         {/* Provider Fleet & Security Incident Split Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
