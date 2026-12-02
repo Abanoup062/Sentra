@@ -279,6 +279,15 @@ async def gateway_chat(
         preferred_model=preferred_model,
     )
 
+    # If the routed provider has no key configured, walk the fallback chain to the
+    # first provider that does, instead of silently serving simulated output.
+    if not await llm_service.provider_available(provider):
+        for fb_model in fallback_chain:
+            fb_provider = router._resolve_provider(fb_model)
+            if await llm_service.provider_available(fb_provider):
+                provider, model = fb_provider, fb_model
+                break
+
     # Step 5: Provider Execution
     completion, tokens_dict, latency = await llm_service.execute(
         prompt=req.prompt,
