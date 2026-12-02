@@ -85,7 +85,10 @@ class LLMProviderService:
                 # is treated as an OpenAI-compatible endpoint.
                 result = await self._call_openai_compatible(provider_lower, prompt, model, temperature, max_tokens)
         except Exception as exc:
-            logger.warning(f"Error calling {provider} ({model}): {exc}. Falling back to simulated inference.")
+            # Never log the exception verbatim: httpx messages include the request
+            # URL, which carries the provider API key in the query string.
+            safe_exc = str(exc).split(" for url")[0]
+            logger.warning(f"Error calling {provider} ({model}): {safe_exc}. Falling back to simulated inference.")
             result = None
 
         if result is not None:
@@ -105,7 +108,7 @@ class LLMProviderService:
         if not api_key:
             return None
 
-        resolved_default = db_model or "gemini-2.5-flash"
+        resolved_default = db_model or "gemini-3.5-flash-lite"
         gemini_model = model if (model and model != "default" and ("gemini" in model or model == db_model)) else resolved_default
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{gemini_model}:generateContent?key={api_key}"
 
