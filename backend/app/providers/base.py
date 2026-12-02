@@ -9,6 +9,14 @@ from ..database.session import AsyncSessionLocal
 
 logger = logging.getLogger("sentra.providers")
 
+# Built-in defaults for known OpenAI-compatible providers:
+# name -> (base_url, default_model, env var for the key)
+OPENAI_COMPATIBLE_PROVIDERS: Dict[str, Tuple[str, str, str]] = {
+    "groq": ("https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", "GROQ_API_KEY"),
+    "openrouter": ("https://openrouter.ai/api/v1", "meta-llama/llama-3.3-70b-instruct:free", "OPENROUTER_API_KEY"),
+}
+
+
 class LLMProviderService:
     """
     Unified client abstraction across Google Gemini, OpenAI, Ollama,
@@ -60,7 +68,11 @@ class LLMProviderService:
             return completion, tokens, round(latency_ms, 2)
 
         try:
-            if provider_lower in ("google", "gemini") or "gemini" in model.lower():
+            if provider_lower in OPENAI_COMPATIBLE_PROVIDERS:
+                # Explicit OpenAI-compatible provider (groq, openrouter, ...) - checked
+                # first so e.g. a llama model on Groq is not misrouted to Ollama.
+                result = await self._call_openai_compatible(provider_lower, prompt, model, temperature, max_tokens)
+            elif provider_lower in ("google", "gemini") or "gemini" in model.lower():
                 result = await self._call_google(prompt, model, temperature, max_tokens)
             elif provider_lower == "openai" or "gpt" in model.lower():
                 result = await self._call_openai(prompt, model, temperature, max_tokens)
@@ -68,6 +80,10 @@ class LLMProviderService:
                 result = await self._call_ollama(prompt, model, temperature, max_tokens)
             elif provider_lower == "anthropic" or "claude" in model.lower():
                 result = await self._call_anthropic(prompt, model, temperature, max_tokens)
+            elif provider_lower not in ("default", "auto", ""):
+                # Any other explicitly registered provider (custom row with base_url/key)
+                # is treated as an OpenAI-compatible endpoint.
+                result = await self._call_openai_compatible(provider_lower, prompt, model, temperature, max_tokens)
         except Exception as exc:
             logger.warning(f"Error calling {provider} ({model}): {exc}. Falling back to simulated inference.")
             result = None
@@ -162,6 +178,62 @@ class LLMProviderService:
             completion_tokens = usage.get("completion_tokens", max(1, len(completion.split()) * 4 // 3))
             total_tokens = usage.get("total_tokens", prompt_tokens + completion_tokens)
 
+            tokens = {
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens,
+                "total_tokens": total_tokens,
+            }
+            return completion, tokens
+
+
+    async def _call_openai_compatible(
+        self, provider_name: str, prompt: str, model: str, temperature: float, max_tokens: int
+    ) -> Optional[Tuple[str, Dict[str, int]]]:
+        """Call any OpenAI-compatible /chat/completions endpoint (Groq, OpenRouter,
+        vLLM, LM Studio, ...). Key/base_url/model resolve from the encrypted DB row
+        first, then from the built-in defaults and env vars."""
+        default_url, default_model, env_var = OPENAI_COMPATIBLE_PROVIDERS.get(
+            provider_name, (None, None, "")
+        )
+        db_key, db_url, db_model = await self._resolve_provider_config(provider_name)
+        env_key = getattr(settings, env_var, "") if env_var else ""
+        api_key = (db_key or env_key or "").strip()
+        base_url = db_url or default_url
+        if not api_key or not base_url:
+            return None
+
+        url = f"{base_url.rstrip('/')}/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        }
+        resolved_model = (
+            model
+            if (model and model != "default")
+            else (db_model or default_model or "")
+        )
+        if not resolved_model:
+            return None
+        payload = {
+            "model": resolved_model,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": float(temperature),
+            "max_tokens": int(max_tokens),
+        }
+
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            resp = await client.post(url, json=payload, headers=headers)
+            resp.raise_for_status()
+            data = resp.json()
+
+            choices = data.get("choices", [])
+            if not choices:
+                return None
+            completion = choices[0].get("message", {}).get("content", "")
+            usage = data.get("usage", {})
+            prompt_tokens = usage.get("prompt_tokens", max(1, len(prompt.split()) * 4 // 3))
+            completion_tokens = usage.get("completion_tokens", max(1, len(completion.split()) * 4 // 3))
+            total_tokens = usage.get("total_tokens", prompt_tokens + completion_tokens)
             tokens = {
                 "prompt_tokens": prompt_tokens,
                 "completion_tokens": completion_tokens,
