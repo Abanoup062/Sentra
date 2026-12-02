@@ -59,6 +59,9 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     ANTHROPIC_API_KEY: str = ""
     OLLAMA_BASE_URL: str = "http://localhost:11434"
+    # OpenAI-compatible free tiers (optional; keys can also come from the DB)
+    GROQ_API_KEY: str = ""
+    OPENROUTER_API_KEY: str = ""
 
     # ── CORS ─────────────────────────────────────────────────
     # Stored as a comma-separated string; use the property below in code.
