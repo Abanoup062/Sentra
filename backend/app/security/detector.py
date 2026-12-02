@@ -28,6 +28,35 @@ from .normalize import normalize_for_detection, decode_hidden_payloads, sanitize
 logger = logging.getLogger("sentra.security.detector")
 
 
+def _fetch_transformer_weights(dest: str) -> None:
+    """Download the int8 ONNX model + tokenizer from the fork's transformer-v1 release."""
+    import urllib.request
+    base = os.environ.get(
+        "SENTRA_TRANSFORMER_BASE",
+        "https://github.com/Abanoup062/Sentra/releases/download/transformer-v1",
+    )
+    files = ["model-int8.onnx", "tokenizer.json", "tokenizer_config.json", "config.json", "transformer_int8_results.json"]
+    os.makedirs(dest, exist_ok=True)
+    for f in files:
+        tmp = os.path.join(dest, f + ".part")
+        try:
+            with urllib.request.urlopen(f"{base}/{f}", timeout=120) as r:
+                data = r.read()
+            with open(tmp, "wb") as fh:
+                fh.write(data)
+            os.replace(tmp, os.path.join(dest, f))
+            logger.info(f"Fetched transformer weight file {f} ({len(data)} bytes).")
+        except Exception as e:
+            if os.path.exists(tmp):
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+            if f == "model-int8.onnx":
+                raise
+            logger.warning(f"Optional transformer file {f} not fetched: {e}")
+
+
 def _contains_arabic(text: str) -> bool:
     """True when the prompt contains Arabic-script characters."""
     return any("\u0600" <= ch <= "\u06ff" or "\u0750" <= ch <= "\u077f" or "\ufb50" <= ch <= "\ufeff" for ch in text)
@@ -88,6 +117,14 @@ class PromptInjectionDetector:
         # the fork's transformer-v1 release). Fallback: TF-IDF + Logistic Regression pickle.
         self._onnx = None
         transformer_dir = os.path.join(weights_dir, "transformer")
+        if not os.path.exists(os.path.join(transformer_dir, "model-int8.onnx")):
+            # Weights not shipped in the image (e.g. host didn't run the fetch step):
+            # pull them from the fork's release at startup. Tolerant: any failure
+            # leaves the TF-IDF fallback in charge.
+            try:
+                _fetch_transformer_weights(transformer_dir)
+            except Exception as e:
+                logger.warning(f"Startup transformer fetch failed ({e}); TF-IDF fallback stays active.")
         if os.path.exists(os.path.join(transformer_dir, "model-int8.onnx")):
             try:
                 self._onnx = _OnnxScorer(transformer_dir)
