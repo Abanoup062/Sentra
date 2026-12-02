@@ -55,3 +55,5 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
+# redeploy marker: serve transformer-v1 release refreshed 2026-12-02 (EN v3 int8)
