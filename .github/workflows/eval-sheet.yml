@@ -48,4 +48,5 @@ jobs:
           git config user.email "bench@localhost"
           git add backend/benchmarks/results/eval_sheet_${{ inputs.lang }}.md
           git commit -m "eval sheet (${{ inputs.lang }}) on train run ${{ inputs.run_id }}" || echo "no change"
+          git pull --rebase origin main
           git push
