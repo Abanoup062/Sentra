@@ -105,3 +105,30 @@ async def get_analytics_summary(db: AsyncSession = Depends(get_db)):
         "models": models,
         "threat_breakdown": threat_breakdown,
     }
+
+@router.get("/classifier")
+async def get_classifier_metrics():
+    """Held-out metrics of the shipped transformer injection classifier, read from
+    the model card (transformer_int8_results.json) published with the model.
+    404-free: returns available=False when the card is not deployed."""
+    import os, json
+    card = os.path.join(os.path.dirname(__file__), "..", "..", "security", "weights", "transformer", "transformer_int8_results.json")
+    card = os.path.abspath(card)
+    if not os.path.exists(card):
+        return {"available": False}
+    try:
+        with open(card, encoding="utf-8") as f:
+            data = json.load(f)
+        m = data.get("test_metrics_at_0.5", {})
+        return {
+            "available": True,
+            "model": data.get("model_file", "model-int8.onnx"),
+            "dataset": data.get("dataset", "held-out test split"),
+            "n": data.get("n"),
+            "precision": m.get("precision"),
+            "recall": m.get("recall"),
+            "f1": m.get("f1"),
+            "false_positive_rate": m.get("false_positive_rate"),
+        }
+    except Exception:
+        return {"available": False}
