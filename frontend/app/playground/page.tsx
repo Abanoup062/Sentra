@@ -1,13 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Play,
   RotateCcw,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { sendChatMessage } from "@/lib/api";
+import { API_BASE_URL, sendChatMessage } from "@/lib/api";
 import { useAuth } from "@/lib/authContext";
 
 interface ExecutionResult {
@@ -44,7 +44,22 @@ const samplePrompts = [
 export default function PlaygroundPage() {
   const { token } = useAuth();
   const [prompt, setPrompt] = useState(samplePrompts[0].text);
+  const [modelChoice, setModelChoice] = useState("auto");
+  const [ollamaModels, setOllamaModels] = useState<string[]>([]);
+  const [ollamaReachable, setOllamaReachable] = useState<boolean | null>(null);
   const [isExecuting, setIsExecuting] = useState(false);
+
+  useEffect(() => {
+    // Ollama is keyless: list whatever is installed on the machine running
+    // the backend. Unreachable on hosted deployments (Railway) by design.
+    fetch(`${API_BASE_URL}/providers/ollama/models`)
+      .then((r) => r.json())
+      .then((d) => {
+        setOllamaReachable(!!d.reachable);
+        setOllamaModels(Array.isArray(d.models) ? d.models : []);
+      })
+      .catch(() => setOllamaReachable(false));
+  }, []);
   const [result, setResult] = useState<ExecutionResult | null>({
     status: "safe",
     riskScore: 0.02,
@@ -63,7 +78,10 @@ export default function PlaygroundPage() {
     setIsExecuting(true);
 
     try {
-      const res = await sendChatMessage(prompt, { token: token || undefined });
+      const res = await sendChatMessage(prompt, {
+        token: token || undefined,
+        preferred_model: modelChoice === "auto" ? undefined : modelChoice,
+      });
 
       if (res.ok) {
         const data = res.data;
@@ -173,6 +191,33 @@ export default function PlaygroundPage() {
               {sample.label}
             </button>
           ))}
+        </div>
+
+        {/* Model picker: Auto routing, cloud Gemini, or free local Ollama */}
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="text-xs font-semibold text-[#64748B]">Model:</label>
+          <select
+            value={modelChoice}
+            onChange={(e) => setModelChoice(e.target.value)}
+            className="px-3 py-1.5 rounded-xl border border-[#E4E7EB] bg-white text-xs font-medium text-[#0F172A] focus:outline-none focus:border-[#3382F6]"
+          >
+            <option value="auto">Auto (Sentra router)</option>
+            <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (cloud)</option>
+            {ollamaModels.map((m) => (
+              <option key={m} value={m}>
+                Ollama (local, free): {m}
+              </option>
+            ))}
+            {ollamaReachable === false && (
+              <option value="llama3-8b-local" disabled>
+                Ollama (local) — unreachable from this backend
+              </option>
+            )}
+          </select>
+          <span className="text-[11px] text-[#94A3B8]">
+            Ollama needs no API key, but answers only when the backend runs on your
+            machine with Ollama installed — hosted backends (Railway) cannot reach it.
+          </span>
         </div>
 
         {/* Input & Output Split Canvas */}
