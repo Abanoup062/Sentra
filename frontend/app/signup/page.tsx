@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -17,6 +17,11 @@ export default function SignUpPage() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -143,7 +148,7 @@ export default function SignUpPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <form onSubmit={handleSubmit} method="post" className="space-y-5">
             <div>
               <label className="block text-sm font-medium text-[#374151] mb-1.5">Full name</label>
               <div className="relative">
@@ -191,7 +196,7 @@ export default function SignUpPage() {
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || !mounted}
               className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#3382F6] py-2.5 px-4 text-sm font-semibold text-white hover:bg-[#2563EB] disabled:opacity-50 transition-colors shadow-sm cursor-pointer mt-2"
             >
               {loading ? (
